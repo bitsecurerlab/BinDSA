@@ -1,25 +1,64 @@
-#!/bin/bash
-GHIDRA=/xxx/ghidra_12.1_PUBLIC/support/analyzeHeadless
-PROJ=/xxx/ghidra
-SCRIPTS=/xxx/ghidra_scripts
-BINS=/xxx/data
-OUT=/xxx/out
+#!/usr/bin/env bash
+set -euo pipefail
 
-BINARIES="bzip2 h264ref hmmer  lighttpd  memcached milc omnetpp sjeng thttpd"
+usage() {
+	cat >&2 <<'EOF'
+Usage: run_all.sh [output-directory]
 
-for bin in $BINARIES; do
-    echo "===== START $bin @ $(date) =====" | tee -a /tmp/bindsa_run2.log
-    $GHIDRA $PROJ spec \
-        -import $BINS/$bin \
-        -overwrite \
-        -scriptPath $SCRIPTS \
-        -preScript SetAutoAnalysisOptions.java \
-        -postScript IndirectCallTargetResolving.java \
-        >> /tmp/bindsa_run2.log 2>&1
-    echo "===== END $bin @ $(date) =====" | tee -a /tmp/bindsa_run2.log
-    # save results for this binary
-    cp $OUT/solved_copy.txt $OUT/${bin}_solved.txt
-    cp $OUT/targets.txt $OUT/${bin}_targets.txt
+Runs run.sh once for every file in data/, writing each binary's results to
+<output-directory>/<binary-name>/. The default output directory is ./out.
+
+Set BIN_DIR to use a different input directory. Set GHIDRA_HOME or
+GHIDRA_ANALYZE_HEADLESS as described by run.sh.
+EOF
+}
+
+if [[ $# -gt 1 ]]; then
+	usage
+	exit 2
+fi
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+BIN_DIR="${BIN_DIR:-$SCRIPT_DIR/data}"
+OUTPUT_DIR="${1:-$SCRIPT_DIR/out}"
+
+if [[ ! -d "$BIN_DIR" ]]; then
+	echo "Error: binary directory does not exist: $BIN_DIR" >&2
+	exit 2
+fi
+
+mkdir -p -- "$OUTPUT_DIR"
+OUTPUT_DIR="$(cd -- "$OUTPUT_DIR" && pwd)"
+
+shopt -s nullglob
+binaries=("$BIN_DIR"/*)
+if [[ ${#binaries[@]} -eq 0 ]]; then
+	echo "Error: no files found in binary directory: $BIN_DIR" >&2
+	exit 2
+fi
+
+failed=()
+processed=0
+for binary in "${binaries[@]}"; do
+	[[ -f "$binary" ]] || continue
+	name="$(basename -- "$binary")"
+	processed=$((processed + 1))
+	echo "===== START $name ($(date -Is)) ====="
+	if "$SCRIPT_DIR/run.sh" "$binary" "$OUTPUT_DIR/$name"; then
+		echo "===== END $name ($(date -Is)) ====="
+	else
+		status=$?
+		echo "===== FAILED $name (exit $status; $(date -Is)) =====" >&2
+		failed+=("$name")
+	fi
 done
 
-echo "ALL DONE @ $(date)" | tee -a /tmp/bindsa_run2.log
+if [[ $processed -eq 0 ]]; then
+	echo "Error: no regular files found in binary directory: $BIN_DIR" >&2
+	exit 2
+fi
+
+if [[ ${#failed[@]} -gt 0 ]]; then
+	echo "Failed binaries: ${failed[*]}" >&2
+	exit 1
+fi

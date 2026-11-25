@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1477,6 +1478,22 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	}
 
 	public void run() throws Exception {
+		String[] scriptArgs = getScriptArgs();
+		if (scriptArgs.length > 1) {
+			throw new IllegalArgumentException("Usage: IndirectCallTargetResolving.java [output-directory]");
+		}
+		if (scriptArgs.length == 1) {
+			Path outputDir = Paths.get(scriptArgs[0]).toAbsolutePath().normalize();
+			Files.createDirectories(outputDir);
+			Path decompiledDir = outputDir.resolve("decompiled");
+			Files.createDirectories(decompiledDir);
+			targetPath = outputDir.resolve("targets.txt").toString();
+			outPath = outputDir.resolve("solved_copy.jsonl").toString();
+			memAccessPath = outputDir.resolve("mem_access.txt").toString();
+			decompiledPath = decompiledDir.toString() + java.io.File.separator;
+			GlobalRegion.dumpPath = outputDir.resolve("globalregion.txt").toString();
+		}
+
 		ApplyFunctionDataTypesCmd cmd = new ApplyFunctionDataTypesCmd(
 			currentProgram.getDataTypeManager().getRootCategory(), null, SourceType.USER_DEFINED, true, false);
 		cmd.applyTo(currentProgram); // if there is no function data types in debug symbol, this cmd has no effect
