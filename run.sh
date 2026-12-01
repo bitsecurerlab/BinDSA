@@ -10,7 +10,8 @@ mem_access.txt, globalregion.txt, and a decompiled/ directory to the output
 directory.
 
 Set GHIDRA_HOME to the Ghidra installation directory, or set
-GHIDRA_ANALYZE_HEADLESS to the analyzeHeadless executable path.
+GHIDRA_ANALYZE_HEADLESS to the analyzeHeadless executable path. Set
+GHIDRA_MAXMEM to override Ghidra's default Java heap (for example, 4G).
 EOF
 }
 
@@ -49,10 +50,25 @@ fi
 PROJECT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bindsa-project.XXXXXX")"
 trap 'rm -rf -- "$PROJECT_DIR"' EXIT
 PROJECT_NAME="$(basename -- "$BINARY")"
+SCRIPT_PATH="$PROJECT_DIR/scripts"
+mkdir -p -- "$SCRIPT_PATH"
+cp -- "$SCRIPT_DIR"/*.java "$SCRIPT_PATH/"
+cp -- "$SCRIPT_DIR"/*.jar "$SCRIPT_PATH/"
+GHIDRA_ARGS=(
+	"$PROJECT_DIR" "$PROJECT_NAME"
+	-import "$BINARY"
+	-overwrite
+	-scriptPath "$SCRIPT_PATH"
+	-preScript "$SCRIPT_PATH/SetAutoAnalysisOptions.java"
+	-postScript "$SCRIPT_PATH/IndirectCallTargetResolving.java" "$OUTPUT_DIR"
+)
 
-"$ANALYZE_HEADLESS" "$PROJECT_DIR" "$PROJECT_NAME" \
-	-import "$BINARY" \
-	-overwrite \
-	-scriptPath "$SCRIPT_DIR" \
-	-preScript SetAutoAnalysisOptions.java \
-	-postScript IndirectCallTargetResolving.java "$OUTPUT_DIR"
+LAUNCH_SCRIPT="$(dirname -- "$ANALYZE_HEADLESS")/launch.sh"
+if [[ ! -x "$LAUNCH_SCRIPT" ]]; then
+	echo "Error: Ghidra launch.sh is not executable: $LAUNCH_SCRIPT" >&2
+	exit 2
+fi
+VM_ARGS="-XX:ParallelGCThreads=2 -XX:CICompilerCount=2 -Djava.awt.headless=true"
+MAXMEM="${GHIDRA_MAXMEM:-2G}"
+"$LAUNCH_SCRIPT" fg jdk Ghidra-Headless "$MAXMEM" "$VM_ARGS" \
+	ghidra.app.util.headless.AnalyzeHeadless "${GHIDRA_ARGS[@]}"
