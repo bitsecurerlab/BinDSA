@@ -79,7 +79,9 @@ public class GlobalRegion extends Graph{
         while (symiter.hasNext()) {
         	Symbol sym = symiter.next();
             Address addr = sym.getAddress();
-            if (!mem.contains(addr) && !bssmem.contains(addr) && !romem.contains(addr))
+            if ((mem == null || !mem.contains(addr))
+					&& (bssmem == null || !bssmem.contains(addr))
+					&& (romem == null || !romem.contains(addr)))
                 continue;
             Data data = this.currentProgram.getListing().getDataAt(addr);
             if (data == null)
