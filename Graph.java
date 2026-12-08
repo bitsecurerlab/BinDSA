@@ -553,7 +553,11 @@ public class Graph {
 			copiedArgCell.addCalleeArgLabel("CALLERARG" + i);
 		}
 
-		ArrayList<String> keys = new ArrayList<>(this.calleeargs.keySet());
+		ArrayList<String> keys = new ArrayList<>();
+		for (String key : this.calleeargs.keySet()) {
+			if (key.startsWith("CALLERARG"))
+				keys.add(key);
+		}
 		keys.sort((left, right) -> Integer.compare(
 				Integer.parseInt(left.substring("CALLERARG".length())),
 				Integer.parseInt(right.substring("CALLERARG".length()))));
