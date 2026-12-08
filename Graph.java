@@ -519,6 +519,67 @@ public class Graph {
 		DebugUtil.print("Free memory " + String.valueOf(Runtime.getRuntime().freeMemory()));
 	}
 
+	public void cloneCallerGraphIntoThis(Graph caller, Function calleef, CallSiteNode cs,
+			Map<DSNode, DSNode> isomorphism) {
+		// Library function signatures are not available for every external callee.
+		if (calleef.toString().startsWith("<EXTERNAL>"))
+			return;
+		System.out.println("up-down: merge " + caller.getF().toString() + " to " + calleef.toString() + " @"
+				+ cs.getLoc().toString());
+		DebugUtil.print("up-down: merge " + caller.getF().toString() + " to " + calleef.toString() + " @"
+				+ cs.getLoc().toString());
+
+		ArrayList<Cell> argFormal;
+		// Copy caller arguments into the callee's graph. When this graph is the
+		// caller itself (an intra-SCC edge), keep the existing cells.
+		if (this == caller)
+			return;
+		if (this.funcArgMap.containsKey(calleef) && this.funcArgMap.get(calleef) != null) {
+			argFormal = this.funcArgMap.get(calleef).getAllArgs();
+		} else {
+			argFormal = this.getArgCell();
+		}
+
+		ArrayList<Cell> argActual = cs.getAllArgs();
+		for (int i = 0; i < argActual.size(); i++) {
+			Cell arg = argActual.get(i);
+			if (arg == null || arg.getParent() == null)
+				continue;
+			DSNode copiedNode = arg.getParent().deepCopy(isomorphism, this, null, false);
+			Cell copiedArgCell = copiedNode.get(arg.getFieldOffset());
+			if (copiedArgCell == null)
+				continue;
+			this.calleeargs.put("CALLERARG" + i, copiedArgCell);
+			copiedArgCell.addCalleeArgLabel("CALLERARG" + i);
+		}
+
+		ArrayList<String> keys = new ArrayList<>(this.calleeargs.keySet());
+		keys.sort((left, right) -> Integer.compare(
+				Integer.parseInt(left.substring("CALLERARG".length())),
+				Integer.parseInt(right.substring("CALLERARG".length()))));
+		for (String key : keys) {
+			if (!key.startsWith("CALLERARG"))
+				continue;
+			Cell actualArgCell = this.calleeargs.get(key);
+			int i = Integer.parseInt(key.substring("CALLERARG".length()));
+			if (i >= argFormal.size())
+				break;
+			Cell formalArgCell = argFormal.get(i);
+			if (actualArgCell == null || formalArgCell == null || formalArgCell.getParent() == null)
+				continue;
+			formalArgCell.merge(actualArgCell);
+		}
+
+		for (Cell cell : this.calleeargs.values()) {
+			if (cell != null)
+				cell.clearCalleeArgLabel();
+		}
+		this.calleeargs.clear();
+		DebugUtil.print("Used memory "
+				+ String.valueOf(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()));
+		DebugUtil.print("Free memory " + String.valueOf(Runtime.getRuntime().freeMemory()));
+	}
+
 	// keep exist, clear cn
 	public void mergeCallSite(CallSiteNode exist, CallSiteNode cn) {
 		if (exist.getMembers().size() != cn.getMembers().size()) {

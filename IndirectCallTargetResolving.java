@@ -1274,6 +1274,47 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 	}
 
+	/** Propagate caller context into resolved callees after bottom-up analysis. */
+	public void topDownAnalysis() {
+		for (int i = sccs.size() - 1; i >= 0; i--) {
+			TreeSet<Function> scc = sccs.get(i);
+			for (Function f : scc) {
+				Graph graph = allBUGraphs.get(f);
+				if (graph == null)
+					continue;
+
+				ArrayList<CallSiteNode> callSites = new ArrayList<>(graph.getCallNodes().values());
+				callSites.sort(Comparator.comparing(CallSiteNode::getLoc, ADDR_ASC));
+				for (CallSiteNode callSite : callSites) {
+					if (!callSite.getResolved() || callSite.getFunc() == null
+							|| callSite.getFunc().getParent() == null || callSite.getCallPath().size() != 1)
+						continue;
+
+					TreeSet<Address> targetAddresses = new TreeSet<>(ADDR_ASC);
+					targetAddresses.addAll(callSite.getFunc().getPossiblePointers());
+					for (Address targetAddress : targetAddresses) {
+						if (!targetAddress.isMemoryAddress()) {
+							targetAddress = currentProgram.getAddressFactory().getAddress(
+									currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
+									targetAddress.getOffset());
+						}
+						Function callee = currentProgram.getFunctionManager().getFunctionAt(targetAddress);
+						if (callee != null && !scc.contains(callee))
+							resolveCaller(graph, callee, callSite);
+					}
+				}
+			}
+		}
+	}
+
+	private void resolveCaller(Graph caller, Function calleeFunction, CallSiteNode callSite) {
+		Graph callee = allBUGraphs.get(calleeFunction);
+		if (callee == null)
+			return;
+		callee.cloneCallerGraphIntoThis(caller, calleeFunction, callSite,
+				new IdentityHashMap<DSNode, DSNode>());
+	}
+
 	public void tarjanVisitNode(Function f, HashMap<Function, Boolean> inStack, HashMap<Function, Integer> low,
 			HashMap<Function, Integer> val, ArrayList<Function> stk) {
 		val.put(f, nextId);
@@ -1544,12 +1585,12 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			analyzeLocalFuncs(func);
 		}
 		bottomUpAnalysis(funcList);
-		printCallsiteSummary();
-
-
 		System.out.printf("runtime: %ds\n", (System.currentTimeMillis() - start) / 1000);
 		System.out.printf("memory %dM\n",
 				(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024));
+
+		topDownAnalysis();
+		printCallsiteSummary();
 	}
 
 	private void defineGlobalType() {
