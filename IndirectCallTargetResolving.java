@@ -42,23 +42,16 @@ import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.data.BuiltInDataTypeManager;
 import ghidra.program.model.data.DataType;
-import ghidra.program.model.data.DataTypeComponent;
 import ghidra.program.model.data.DefaultDataType;
 import ghidra.program.model.data.Pointer;
 import ghidra.program.model.data.PointerDataType;
-import ghidra.program.model.data.Structure;
-import ghidra.program.model.data.TypeDef;
 import ghidra.program.model.lang.Language;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Function;
-import ghidra.program.model.listing.Function.FunctionUpdateType;
 import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.Instruction;
-import ghidra.program.model.listing.Parameter;
-import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.listing.Program;
-import ghidra.program.model.listing.ReturnParameterImpl;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.pcode.HighFunction;
 import ghidra.program.model.pcode.HighFunctionDBUtil;
@@ -828,10 +821,28 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			if (cell2 != null && cell2.getParent() != null) cell2.getParent().setIsConstant(true);
 			if (outCell != null && outCell.getParent() != null) outCell.getParent().setIsConstant(true);
 			break;
-		case PcodeOp.PIECE:
-		case PcodeOp.SUBPIECE:
-			System.err.println("PIECE/SUBPIECE found");
+		case PcodeOp.PIECE: {
+			// Treat concatenated partial values as values.
+			Cell leftCell = graph.getCell(pcodeOp.getInput(0));
+			Cell rightCell = graph.getCell(pcodeOp.getInput(1));
+			Cell outputCell = graph.getCell(pcodeOp.getOutput());
+			if (leftCell != null && leftCell.getParent() != null)
+				leftCell.getParent().setIsConstant(true);
+			if (rightCell != null && rightCell.getParent() != null)
+				rightCell.getParent().setIsConstant(true);
+			if (outputCell != null && outputCell.getParent() != null)
+				outputCell.getParent().setIsConstant(true);
 			break;
+		}
+		case PcodeOp.SUBPIECE: {
+			Cell sourceCell = graph.getCell(pcodeOp.getInput(0));
+			Cell outputCell = graph.getCell(pcodeOp.getOutput());
+			if (sourceCell != null && sourceCell.getParent() != null)
+				sourceCell.getParent().setIsConstant(true);
+			if (outputCell != null && outputCell.getParent() != null)
+				outputCell.getParent().setIsConstant(true);
+			break;
+		}
 		case PcodeOp.BOOL_NEGATE:
 		case PcodeOp.INT_NEGATE:
 		case PcodeOp.INT_2COMP:
@@ -1551,7 +1562,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		out.close();
 		funcList.sort(FUNC_BY_ENTRY);
 
-		splitStructArg(funcList); // avoid the PIECE pcode
+		// Preserve the original signatures: splitting aggregate arguments causes
+		// unbounded growth in context-sensitive top-down graph copies.
 		for (Function func : funcList) {
 			System.out.printf("Found target function %s @ %s %s, %.2f\n",
 					new Object[] { func.getName(), Long.toHexString(func.getEntryPoint().getOffset()),
