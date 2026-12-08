@@ -1417,16 +1417,16 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	
 
 	private void printCallsiteSummary() {
-		// Collect unique indirect callsites by address across all bottom-up graphs.
-		// (The same CALLIND address can appear in multiple graphs if a function is part
-		// of an SCC; dedup by loc keeps only one representative per instruction.)
-		TreeMap<Address, CallSiteNode> allIndirectCS = new TreeMap<>(ADDR_ASC);
+		// Merge duplicate indirect callsites across bottom-up graphs and SCC copies.
+		TreeMap<Address, TreeSet<Address>> allIndirectCS = new TreeMap<>(ADDR_ASC);
 		for (Graph g : allBUGraphs.values()) {
 			if (g == null || g.getCallNodes() == null) continue;
 			for (Map.Entry<Address, CallSiteNode> e : g.getCallNodes().entrySet()) {
 				CallSiteNode cs = e.getValue();
-				if (cs.isIndirect && !allIndirectCS.containsKey(cs.getLoc())) {
-					allIndirectCS.put(cs.getLoc(), cs);
+				if (cs.isIndirect) {
+					TreeSet<Address> targets = allIndirectCS.computeIfAbsent(cs.getLoc(),
+							key -> new TreeSet<>(ADDR_ASC));
+					targets.addAll(cs.getResolvedAddr());
 				}
 			}
 		}
@@ -1436,30 +1436,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		ArrayList<Address> unresolvedAddrs = new ArrayList<>();
 
 		for (Address csAddr : allIndirectCS.keySet()) {
-			// Ground truth: check if addOperandReference() was called for this address.
-			// This captures resolutions that happened in deep copies (not visible in allBUGraphs).
-			boolean isResolved = false;
-			Instruction instr = currentProgram.getListing().getInstructionAt(csAddr);
-			if (instr != null) {
-				for (Reference ref : instr.getOperandReferences(0)) {
-					if (ref.getReferenceType() == RefType.COMPUTED_CALL
-							&& ref.getSource() == SourceType.USER_DEFINED) {
-						isResolved = true;
-						break;
-					}
-				}
-			}
-			// Fallback: check DSA graph (catches resolutions in the same-graph case)
-			if (!isResolved) {
-				Cell funcCell = allIndirectCS.get(csAddr).getFunc();
-				if (funcCell != null) {
-					HashSet<Address> targets = getPossibleFuncPointer(
-							funcCell.getPossiblePointers(), currentProgram);
-					isResolved = !targets.isEmpty();
-				}
-			}
-
-			if (isResolved) {
+			if (!allIndirectCS.get(csAddr).isEmpty()) {
 				resolved++;
 			} else {
 				unresolvedAddrs.add(csAddr);
@@ -1467,7 +1444,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		}
 
 		Collections.sort(unresolvedAddrs);
-		System.out.printf("\n=== Callsite Summary (bottom-up) ===\n");
+		System.out.printf("\n=== Callsite Summary (after top-down) ===\n");
 		System.out.printf("Total indirect callsites : %d\n", total);
 		System.out.printf("Resolved                 : %d\n", resolved);
 		System.out.printf("Unresolved               : %d\n", total - resolved);
