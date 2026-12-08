@@ -407,7 +407,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 	public int parseInt(String symbol) {
 		int ret;
-		if (symbol == "VZERO") {
+		if ("VZERO".equals(symbol)) {
 			ret = 0;
 		} else if (symbol.startsWith("0x")) {
 			ret = new BigInteger(symbol.substring(2), 16).intValue();
@@ -585,7 +585,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 				// for NPD
 				Varnode arg = pcodeOp.getInput(i);
-				if (arg.getHigh().getDataType().equals(PointerDataType.dataType)) {
+				if (arg.getHigh() != null && arg.getHigh().getDataType() != null
+						&& arg.getHigh().getDataType().equals(PointerDataType.dataType)) {
 					argCell.addMemAccessInstr(pcodeOp.getSeqnum().getTarget());
 					graph.addMemAccessInstrMap(pcodeOp.getSeqnum().getTarget(), argCell);
 				}

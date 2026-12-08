@@ -485,9 +485,9 @@ public class DSNode {
 				for (Pair<CallSiteNode, String> cs : thiscell.getInCallSite()) {
 					CallSiteNode csn = cs.getK();
 					String s = cs.getV();
-					if (s == "ret") {
+					if ("ret".equals(s)) {
 						csn.setMember(0, minCell);
-					} else if (s == "func") {
+					} else if ("func".equals(s)) {
 						csn.setMember(1, minCell);
 
 					} else {

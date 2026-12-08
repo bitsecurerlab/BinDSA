@@ -438,7 +438,7 @@ public class Cell {
 			for (Pair<CallSiteNode, String> cs : incallsites) {
 				CallSiteNode csn = cs.getK();
 				String s = cs.getV();
-				if (s == "func" && mergedCell.getPossiblePointersWithLoading(visitedDSNode).size() > 0
+				if ("func".equals(s) && mergedCell.getPossiblePointersWithLoading(visitedDSNode).size() > 0
 						&& csn.isIndirect) {
 					HashSet<Address> fps = IndirectCallTargetResolving
 							.getPossibleFuncPointer(mergedCell.getPossiblePointers(), currProg);
@@ -495,9 +495,9 @@ public class Cell {
 			for (Pair<CallSiteNode, String> cs : mergedCell.getInCallSite()) {
 				CallSiteNode csn = cs.getK();
 				String s = cs.getV();
-				if (s == "ret") {
+				if ("ret".equals(s)) {
 					csn.setMember(0, cell2);
-				} else if (s == "func") {
+				} else if ("func".equals(s)) {
 					csn.setMember(1, cell2);
 					if (cell2.getPossiblePointersWithLoading(visitedDSNode).size() > 0 && csn.isIndirect) {
 						HashSet<Address> fps2 = IndirectCallTargetResolving
@@ -798,7 +798,7 @@ public class Cell {
 			for (Pair<CallSiteNode, String> cs : this.getInCallSite()) {
 				CallSiteNode csn = cs.getK();
 				String s = cs.getV();
-				if (s == "func" && f != null && csn.isIndirect) {
+				if ("func".equals(s) && f != null && csn.isIndirect) {
 					if (fps.size() > 0 && fps.size() < 200) {
 						Instruction instr = currProg.getListing().getInstructionAt(csn.getLoc());
 						List<Function> targets = new ArrayList<>();
