@@ -460,10 +460,11 @@ public class Cell {
 //							}
 							List<Function> targets = new ArrayList<>();
 							for (Address address : fps) {
+								int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
+								address = currProg.getAddressFactory().getAddress(as, address.getOffset());
+								csn.addResolved(address);
 								if (!existingTargets.contains(address)) {
 									resolvedNew = true;
-									int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
-									address = currProg.getAddressFactory().getAddress(as, address.getOffset());
 									Function fp = currProg.getFunctionManager().getFunctionAt(address);
 									targets.add(fp);
 									instr.addOperandReference(0, address, RefType.COMPUTED_CALL,
@@ -520,10 +521,11 @@ public class Cell {
 //								}
 								List<Function> targets = new ArrayList<>();
 								for (Address address : fps2) {
+									int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
+									address = currProg.getAddressFactory().getAddress(as, address.getOffset());
+									csn.addResolved(address);
 									if (!existingTargets.contains(address)) {
 										resolvedNew = true;
-										int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
-										address = currProg.getAddressFactory().getAddress(as, address.getOffset());
 										Function fp = currProg.getFunctionManager().getFunctionAt(address);
 										targets.add(fp);
 										instr.addOperandReference(0, address, RefType.COMPUTED_CALL,
