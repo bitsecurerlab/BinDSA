@@ -102,7 +102,11 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	HashMap<DSNode, JSONObject> dsnodeMap = new HashMap<DSNode, JSONObject>();
 	private boolean singleEntry = false;
 	private boolean propagateTaint = false;
-	public static boolean conductCollapse = true;
+	// Disable node collapse for reproducing cases where argument-field collapse
+	// loses indirect-call targets. This costs additional memory on larger inputs.
+	public static boolean conductCollapse = !"1".equals(System.getenv("BINDSA_DISABLE_COLLAPSE"));
+	// Keep top-down enabled by default; this switch is for controlled ablations.
+	public static boolean conductTopDown = !"1".equals(System.getenv("BINDSA_DISABLE_TOPDOWN"));
 	public int count_ghidra = 0;
 	public int count_ghidra0 = 0;
 	public int count_ghidra2 = 0;
@@ -1578,7 +1582,11 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		System.out.printf("memory %dM\n",
 				(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024));
 
-		topDownAnalysis();
+		if (conductTopDown) {
+			topDownAnalysis();
+		} else {
+			System.out.println("Top-down analysis disabled by BINDSA_DISABLE_TOPDOWN=1");
+		}
 		printCallsiteSummary();
 	}
 
