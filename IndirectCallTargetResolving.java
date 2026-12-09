@@ -946,11 +946,20 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			boolean allIsCharPtr = true;
 			for (int i = 0; i < pcodeOp.getNumInputs(); i++) {
 				if (graph.getEv(pcodeOp.getInput(i)) == null && !pcodeOp.getInput(i).getAddress().isMemoryAddress()) {
+					// An unavailable input is unknown: it cannot establish a common type or parent.
+					allIsConst = false;
+					allIsCharPtr = false;
+					sameParent = false;
 					out.isLoopVariant = true;
 					continue;
 				}
 				Cell input = graph.getCell(pcodeOp.getInput(i));
-				if (input == null || input.getParent() == null) continue;
+				if (input == null || input.getParent() == null) {
+					allIsConst = false;
+					allIsCharPtr = false;
+					sameParent = false;
+					continue;
+				}
 				allIsConst &= input.getParent().getIsConstant();
 				allIsCharPtr &= input.getParent().isCharPointer();
 				if (existNodes != input.getParent())
