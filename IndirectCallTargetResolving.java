@@ -695,6 +695,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		case PcodeOp.INT_SLESSEQUAL:
 		case PcodeOp.INT_LESS:
 		case PcodeOp.INT_LESSEQUAL:
+			out = graph.getCell(pcodeOp.getOutput());
+			if (out != null && out.getParent() != null)
+				out.getParent().setIsConstant(true);
 			break;
 		case PcodeOp.PTRSUB:
 			if (pcodeOp.getInput(0).isConstant() && pcodeOp.getInput(0).getOffset() == 0) {
@@ -714,9 +717,6 @@ public class IndirectCallTargetResolving extends GhidraScript {
 					break;
 				}
 			}
-		case PcodeOp.FLOAT_ADD:
-		case PcodeOp.INT_CARRY:
-		case PcodeOp.INT_SCARRY:
 		case PcodeOp.INT_ADD:
 			Varnode vnode1 = pcodeOp.getInput(0);
 			Varnode vnode2 = pcodeOp.getInput(1);
@@ -784,8 +784,15 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			}
 			// TODO: other cases, the points-to relations are lost
 			break;
+		case PcodeOp.FLOAT_ADD:
 		case PcodeOp.FLOAT_SUB:
+		case PcodeOp.INT_CARRY:
+		case PcodeOp.INT_SCARRY:
 		case PcodeOp.INT_SBORROW:
+			out = graph.getCell(pcodeOp.getOutput());
+			if (out != null && out.getParent() != null)
+				out.getParent().setIsConstant(true);
+			break;
 		case PcodeOp.INT_SUB:
 			vnode1 = pcodeOp.getInput(0);
 			vnode2 = pcodeOp.getInput(1);
@@ -878,10 +885,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		case PcodeOp.INT_AND:
 		case PcodeOp.INT_OR:
 		case PcodeOp.INT_MULT:
-		case PcodeOp.FLOAT_MULT:
 		case PcodeOp.INT_DIV:
 		case PcodeOp.INT_SDIV:
-		case PcodeOp.FLOAT_DIV:
 		case PcodeOp.INT_REM:
 		case PcodeOp.INT_SREM:
 			vnode1 = pcodeOp.getInput(0);
@@ -917,6 +922,20 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				}
 			}
 
+			break;
+		case PcodeOp.FLOAT_MULT:
+		case PcodeOp.FLOAT_DIV:
+			vnode1 = pcodeOp.getInput(0);
+			vnode2 = pcodeOp.getInput(1);
+			cell1 = graph.getCell(vnode1);
+			cell2 = graph.getCell(vnode2);
+			outCell = graph.getCell(pcodeOp.getOutput());
+			if (cell1 != null && cell1.getParent() != null)
+				cell1.getParent().setIsConstant(true);
+			if (cell2 != null && cell2.getParent() != null)
+				cell2.getParent().setIsConstant(true);
+			if (outCell != null && outCell.getParent() != null)
+				outCell.getParent().setIsConstant(true);
 			break;
 		case PcodeOp.MULTIEQUAL:
 			DSNode existNodes;
