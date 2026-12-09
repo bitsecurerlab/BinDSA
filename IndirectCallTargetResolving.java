@@ -903,7 +903,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				if (cell1.getParent().isCollapsed() || cell2.getParent().isCollapsed())
 					outCell.getParent().collapse(true);
 				else
-					outCell.getParent().addConstants(calculate(offset1, offset2, pcodeOp.getOpcode()));
+					outCell.getParent().addConstants(calculate(offset1, offset2, pcodeOp.getOpcode(),
+							pcodeOp.getOutput().getSize()));
 			} else {
 				outCell = graph.getCell(onode);
 				outCell.getParent().setIsConstant(true);
@@ -1014,35 +1015,65 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		return false;
 	}
 
-	private int calculate(int offset1, int offset2, int opcode) {
+	private int calculate(int offset1, int offset2, int opcode, int outputSize) {
+		int bitWidth = Math.min(Integer.SIZE, Math.max(1, outputSize * Byte.SIZE));
+		long mask = bitWidth == Integer.SIZE ? 0xffffffffL : (1L << bitWidth) - 1;
+		long unsigned1 = Integer.toUnsignedLong(offset1) & mask;
+		long unsigned2 = Integer.toUnsignedLong(offset2) & mask;
+		long shiftAmount = Integer.toUnsignedLong(offset2);
+		int signed1 = signExtend(offset1, bitWidth);
+		int signed2 = signExtend(offset2, bitWidth);
+		long result;
+
 		switch (opcode) {
 		case PcodeOp.BOOL_XOR:
+			return (unsigned1 != 0) != (unsigned2 != 0) ? 1 : 0;
 		case PcodeOp.INT_XOR:
-			return offset1 ^ offset2;
+			result = unsigned1 ^ unsigned2;
+			break;
 		case PcodeOp.INT_LEFT:
-			return offset1 << offset2;
+			result = shiftAmount >= bitWidth ? 0 : unsigned1 << (int) shiftAmount;
+			break;
 		case PcodeOp.INT_RIGHT:
+			result = shiftAmount >= bitWidth ? 0 : unsigned1 >>> (int) shiftAmount;
+			break;
 		case PcodeOp.INT_SRIGHT:
-			return offset1 >> offset2;
+			result = shiftAmount >= bitWidth ? (signed1 < 0 ? -1 : 0) : signed1 >> (int) shiftAmount;
+			break;
 		case PcodeOp.INT_AND:
-			return offset1 & offset2;
+			result = unsigned1 & unsigned2;
+			break;
 		case PcodeOp.INT_OR:
-			return offset1 | offset2;
+			result = unsigned1 | unsigned2;
+			break;
 		case PcodeOp.INT_MULT:
-		case PcodeOp.FLOAT_MULT:
-			return offset1 * offset2;
+			result = unsigned1 * unsigned2;
+			break;
 		case PcodeOp.INT_DIV:
+			result = unsigned2 == 0 ? 0 : unsigned1 / unsigned2;
+			break;
 		case PcodeOp.INT_SDIV:
-		case PcodeOp.FLOAT_DIV:
-			if (offset2 != 0)
-				return offset1 / offset2;
-			return 0;
+			result = signed2 == 0 ? 0 : signed1 / signed2;
+			break;
 		case PcodeOp.INT_REM:
+			result = unsigned2 == 0 ? 0 : unsigned1 % unsigned2;
+			break;
 		case PcodeOp.INT_SREM:
-			if (offset2 != 0)
-				return offset1 % offset2;
+			result = signed2 == 0 ? 0 : signed1 % signed2;
+			break;
+		default:
+			return 0;
 		}
-		return 0;
+		return (int) (result & mask);
+	}
+
+	private int signExtend(int value, int bitWidth) {
+		if (bitWidth >= Integer.SIZE)
+			return value;
+		int mask = (1 << bitWidth) - 1;
+		int narrowed = value & mask;
+		int signBit = 1 << (bitWidth - 1);
+		return (narrowed ^ signBit) - signBit;
 	}
 
 	public void resolveCallee(Graph caller, Function callee, CallSiteNode cs) {
@@ -1265,6 +1296,12 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		return set;
 	}
 
+	private void printHeapUsage(String phase) {
+		long usedBytes = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+		System.out.printf("heap %s: %d MiB (%d bytes)\n", phase,
+				usedBytes / (1024 * 1024), usedBytes);
+	}
+
 	public void bottomUpAnalysis(ArrayList<Function> functionList) {
 		HashMap<Function, Integer> val = new HashMap<Function, Integer>();
 		HashMap<Function, Integer> low = new HashMap<Function, Integer>();
@@ -1390,46 +1427,6 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			processSCC(scc, stk, val, low, inStack);
 		}
 	}
-
-	public void splitStructArg(ArrayList<Function> funcList) {
-		for (Function func : funcList) {
-			try {
-				ArrayList<ParameterImpl> parametrs = new ArrayList<ParameterImpl>();
-				boolean apply = false;
-				for (Parameter p : func.getParameters()) {
-					if (p.getDataType() instanceof Structure || p.getDataType() instanceof TypeDef) {
-						Structure s;
-						if (p.getDataType() instanceof TypeDef) {
-							DataType td = ((TypeDef) p.getDataType()).getBaseDataType();
-							if (td instanceof Structure)
-								s = (Structure) td;
-							else {
-								parametrs.add(new ParameterImpl(p.getName(), p.getDataType(), getCurrentProgram()));
-								continue;
-							}
-						} else
-							s = (Structure) p;
-						for (DataTypeComponent dtc : s.getComponents()) {
-							parametrs.add(new ParameterImpl(
-									"param" + String.valueOf(p.getLength() + 1) + "_" + dtc.getFieldName(),
-									dtc.getDataType(), getCurrentProgram()));
-							apply |= true;
-						}
-					} else
-						parametrs.add(new ParameterImpl(p.getName(), p.getDataType(), getCurrentProgram()));
-				}
-
-				ReturnParameterImpl returnValue = new ReturnParameterImpl(func.getReturnType(), getCurrentProgram());
-				if (apply)
-					func.updateFunction(null, returnValue, parametrs, FunctionUpdateType.DYNAMIC_STORAGE_FORMAL_PARAMS,
-						false, SourceType.ANALYSIS);
-
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
-		}
-	}
-	
 
 	private void printCallsiteSummary() {
 		// Merge duplicate indirect callsites across bottom-up graphs and SCC copies.
@@ -1577,7 +1574,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			// local analysis phase
 			analyzeLocalFuncs(func);
 		}
+		printHeapUsage("after local analysis");
 		bottomUpAnalysis(funcList);
+		printHeapUsage("after bottom-up analysis");
 		System.out.printf("runtime: %ds\n", (System.currentTimeMillis() - start) / 1000);
 		System.out.printf("memory %dM\n",
 				(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024));
