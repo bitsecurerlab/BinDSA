@@ -29,10 +29,28 @@ The DSA analysis works by:
 
 ## Running the Analysis
 
-To execute the main analysis script in Ghidra:
-1. Load your binary in Ghidra
-2. Run the `IndirectCallTargetResolving.java` script from the Script Manager
-3. The script will perform DSA and output results
+Run the analysis from the project directory:
+
+```sh
+./run.sh path/to/binary path/to/output
+```
+
+For example, to reproduce bzip2's indirect call targets, disable node collapse:
+
+```sh
+BINDSA_DISABLE_COLLAPSE=1 ./run.sh data/bzip2 /tmp/bzip2-results
+```
+
+Collapse mode is enabled by default.
+
+To skip top-down analysis while retaining local and bottom-up analysis, set
+`BINDSA_DISABLE_TOPDOWN=1`:
+
+```sh
+BINDSA_DISABLE_TOPDOWN=1 ./run.sh data/milc /tmp/milc-no-topdown
+```
+
+Top-down remains enabled by default.
 
 ## Dependencies
 
