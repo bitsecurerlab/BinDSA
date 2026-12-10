@@ -50,11 +50,11 @@ public class DSNode {
 	private String argNo;
 	private HashSet<AllocSite> allocationSites;
 	private ArrayList<Address> mergedWith;
-	private Integer possibleConstant;
+	private Long possibleConstant;
 	private Pointer dtype;
 	private boolean isConstant;
 	private boolean isCharPointer;
-	private HashSet<Integer> stackObjPtrOffset;
+	private HashSet<Long> stackObjPtrOffset;
 	private boolean isTainted;
 
 	private HashSet<Pair<String, Long>> locations;
@@ -70,7 +70,7 @@ public class DSNode {
 		this.collapsed = false;
 		this.allocationSites = new HashSet<AllocSite>();
 		this.mergedWith = new ArrayList<Address>();
-		this.stackObjPtrOffset = new HashSet<Integer>();
+		this.stackObjPtrOffset = new HashSet<Long>();
 		this.possibleConstant = null;
 		this.possibleStride = null;
 		this.isConstant = false;
@@ -87,7 +87,7 @@ public class DSNode {
 		this.memberSize = new HashMap<Integer, Integer>();
 		this.setMemberType(new HashMap<Integer, Boolean>());
 		this.subTypes = new HashMap<Cell, HashSet<Cell>>();
-		this.stackObjPtrOffset = new HashSet<Integer>();
+		this.stackObjPtrOffset = new HashSet<Long>();
 		this.isArray = false;
 		this.hasStride = false;
 		this.collapsed = false;
@@ -114,7 +114,7 @@ public class DSNode {
 		this.setMemberType(new HashMap<Integer, Boolean>());
 		this.subTypes = new HashMap<Cell, HashSet<Cell>>();
 		this.superTypes = new HashMap<Cell, HashSet<Cell>>();
-		this.stackObjPtrOffset = new HashSet<Integer>();
+		this.stackObjPtrOffset = new HashSet<Long>();
 		this.isArray = false;
 		this.hasStride = false;
 		this.collapsed = false;
@@ -251,11 +251,11 @@ public class DSNode {
 	// if node holds more than one constant, need
 	// to differentiate whether it is T or a stride
 	// both cases the node is collapsed
-	public void addConstants(int i) {
+	public void addConstants(long i) {
 		if (i == 0 && this.hasOut())
 			return;
 		this.setIsConstant(true);
-		Integer oldValue = this.possibleConstant;
+		Long oldValue = this.possibleConstant;
 		this.possibleConstant = i;
 		if (this.isCollapsed())
 			return;
@@ -263,7 +263,7 @@ public class DSNode {
 			this.collapse(true);
 			return;
 		}
-		if (oldValue != null && oldValue.intValue() != i) {
+		if (oldValue != null && oldValue.longValue() != i) {
 			this.getGraph().changed = true;
 			this.collapse(true);
 			return;
@@ -274,7 +274,7 @@ public class DSNode {
 		this.possibleConstant = null;
 	}
 
-	public Integer getConstants() {
+	public Long getConstants() {
 		return this.possibleConstant;
 	}
 
@@ -514,9 +514,9 @@ public class DSNode {
 				}
 
 				if (thiscell.getStackLocs().containsKey(f)) {
-					HashSet<Integer> stackLocSet = new HashSet<Integer>();
+					HashSet<Long> stackLocSet = new HashSet<Long>();
 					stackLocSet.addAll(thiscell.getStackLocs(f));
-					for (Integer stackLoc : stackLocSet) {
+					for (Long stackLoc : stackLocSet) {
 						thiscell.getStackLocs(f).remove(stackLoc);
 						minCell.addStackLocs(f, stackLoc);
 						thisg.stackObj.put(stackLoc, minCell);
@@ -524,7 +524,7 @@ public class DSNode {
 				}
 
 				if (thiscell.isRSP(f)) {
-					int offset = thiscell.getRSPOffset(f);
+					long offset = thiscell.getRSPOffset(f);
 					thiscell.setRSPOffset(f, null);
 					minCell.setRSPOffset(f, offset);
 				}
@@ -537,10 +537,10 @@ public class DSNode {
 				});
 				sortedFKeys.addAll(thiscell.getStackLocs().keySet());
 				for (Function key : sortedFKeys) {
-					HashSet<Integer> stackLocSet = new HashSet<Integer>();
+					HashSet<Long> stackLocSet = new HashSet<Long>();
 					stackLocSet.addAll(thiscell.getStackLocs(key));
 					if (stackLocSet.size() > 0) {
-						for (Integer stackLoc : stackLocSet) {
+						for (Long stackLoc : stackLocSet) {
 							thiscell.getStackLocs(key).remove(stackLoc);
 							minCell.addStackLocs(key, stackLoc);
 							Graph curg = g.getAllLocalGraphs().get(key);
@@ -553,7 +553,7 @@ public class DSNode {
 				sortedRspKeys.addAll(thiscell.getRSPOffset().keySet());
 				for (Function key : sortedRspKeys) {
 					if (thiscell.isRSP(key)) {
-						int offset = thiscell.getRSPOffset(key);
+						long offset = thiscell.getRSPOffset(key);
 						thiscell.setRSPOffset(key, null);
 						minCell.setRSPOffset(key, offset);
 					}
@@ -956,11 +956,11 @@ public class DSNode {
 			this.isCharPointer = isCharPointer;
 	}
 
-	public HashSet<Integer> getStackObjPtrOffset() {
+	public HashSet<Long> getStackObjPtrOffset() {
 		return stackObjPtrOffset;
 	}
 
-	public void setStackObjPtrOffset(int stackObjPtrOffset) {
+	public void setStackObjPtrOffset(long stackObjPtrOffset) {
 		this.stackObjPtrOffset.add(stackObjPtrOffset);
 	}
 

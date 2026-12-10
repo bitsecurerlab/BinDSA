@@ -88,7 +88,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	private GlobalRegion globalRegion;
 	private ArrayList<TreeSet<Function>> sccs = new ArrayList<TreeSet<Function>>();
 	private LinkedHashMap<Address, HashSet<Cell>> allMemAccessInstrMap = new LinkedHashMap<Address, HashSet<Cell>>();
-	public static int TOP = Integer.MAX_VALUE;
+	public static long TOP = Long.MAX_VALUE;
+	public static int TOP_FIELD = Integer.MAX_VALUE;
 
 	public HashSet<Address> indirectCallSiteAddrs = new HashSet<Address>();
 	public static String targetPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/targets.txt";
@@ -176,7 +177,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			Graph g = allBUGraphs.get(func);
 			if (g == null)
 				continue;
-			for (int offset : g.getStackObjPtr().keySet()) {
+			for (long offset : g.getStackObjPtr().keySet()) {
 				DSNode obj = g.getStackObjPtr().get(offset);
 				HashSet<Function> r = obj.getAllReadFunc();
 				HashSet<Function> w = obj.getAllWriteFunc();
@@ -402,14 +403,14 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 	}
 
-	public int parseInt(String symbol) {
-		int ret;
+	public long parseScalar(String symbol) {
+		long ret;
 		if ("VZERO".equals(symbol)) {
 			ret = 0;
 		} else if (symbol.startsWith("0x")) {
-			ret = new BigInteger(symbol.substring(2), 16).intValue();
+			ret = new BigInteger(symbol.substring(2), 16).longValue();
 		} else {
-			ret = new BigInteger(symbol, 10).intValue();
+			ret = new BigInteger(symbol, 10).longValue();
 		}
 
 		return ret;
@@ -449,6 +450,10 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		return (a % b + b) % b;
 	}
 
+	public static long mod(long a, long b) {
+		return b == 0 ? a : Math.floorMod(a, Math.abs(b));
+	}
+
 	public static Address isFuncPointer(Address p, Program curProgram) {
 		Address memAddr = curProgram.getAddressFactory()
 				.getAddress(curProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(), p.getOffset());
@@ -486,7 +491,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		case PcodeOp.INT_ZEXT:
 		case PcodeOp.INT_SEXT:
 		case PcodeOp.COPY:
-			Pair<Varnode, Integer> newVarRelation = new Pair<Varnode, Integer>(pcodeOp.getInput(0), 0);
+			Pair<Varnode, Long> newVarRelation = new Pair<Varnode, Long>(pcodeOp.getInput(0), 0L);
 			graph.setRelation(pcodeOp.getOutput(), newVarRelation);
 			Cell c1 = graph.getCell(pcodeOp.getInput(0));
 			Cell c2 = graph.getCell(pcodeOp.getOutput());
@@ -554,16 +559,16 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				out = graph.getCell(pcodeOp.getOutput());
 				if (fp.getName().contains("malloc") && pcodeOp.getInput(1) != null
 						&& pcodeOp.getInput(1).isConstant()) {
-					out.getParent().setSize((int) pcodeOp.getInput(1).getOffset());
+				out.getParent().setSize(boundedObjectSize(pcodeOp.getInput(1).getOffset()));
 				}
 				if (fp.getName().contains("calloc") && pcodeOp.getInput(1) != null && pcodeOp.getInput(1).isConstant()
 						&& pcodeOp.getInput(2) != null && pcodeOp.getInput(2).isConstant()) {
 					out.getParent()
-							.setSize((int) pcodeOp.getInput(1).getOffset() * (int) pcodeOp.getInput(2).getOffset());
+						.setSize(boundedObjectProduct(pcodeOp.getInput(1).getOffset(), pcodeOp.getInput(2).getOffset()));
 				}
 				if (fp.getName().contains("realloc") && pcodeOp.getInput(2) != null
 						&& pcodeOp.getInput(2).isConstant()) {
-					out.getParent().setSize((int) pcodeOp.getInput(2).getOffset());
+				out.getParent().setSize(boundedObjectSize(pcodeOp.getInput(2).getOffset()));
 				}
 				out.getParent().setOnHeap(true);
 				out.getParent().addLocations(
@@ -729,41 +734,42 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				break; // guard: cells orphaned by merge, skip arithmetic analysis
 			if (!cell1.getParent().isCollapsed() && !cell2.getParent().isCollapsed()
 					&& cell1.getParent().getConstants() != null && cell2.getParent().getConstants() != null) {
-				int offset1 = cell1.getParent().getConstants();
-				int offset2 = cell2.getParent().getConstants();
+				long offset1 = cell1.getParent().getConstants();
+				long offset2 = cell2.getParent().getConstants();
 				Cell outCell = graph.getCell(onode);
-				outCell.getParent().addConstants(offset1 + offset2);
+				outCell.getParent().addConstants(calculate(offset1, offset2, PcodeOp.INT_ADD,
+						pcodeOp.getOutput().getSize()));
 				break;
 			}
 
 			if (vnode1.isConstant()) {
-				int offset = parseInt(vnode1.toString(currentProgram.getLanguage()));
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode2, offset));
+				long offset = signExtend(parseScalar(vnode1.toString(currentProgram.getLanguage())), vnode1.getSize() * Byte.SIZE);
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode2, offset));
 			} else if (vnode2.isConstant()) {
-				int offset = parseInt(vnode2.toString(currentProgram.getLanguage()));
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, offset));
+				long offset = signExtend(parseScalar(vnode2.toString(currentProgram.getLanguage())), vnode2.getSize() * Byte.SIZE);
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, offset));
 			} else if (cell1.getParent().isCollapsed() && cell1.getParent().getConstants() == null) {
 				// cell1 is collapsed but not storing constants
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, 0L));
 			} else if (cell2.getParent().isCollapsed() && cell2.getParent().getConstants() == null) {
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode2, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode2, 0L));
 			} else if (cell1.getParent().getConstants() != null) {
 				// one of the value is known
-				int offset = cell1.getParent().getConstants();
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode2, offset));
+				long offset = cell1.getParent().getConstants();
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode2, offset));
 			} else if (cell2.getParent().getConstants() != null) {
-				int offset = cell2.getParent().getConstants();
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, offset));
+				long offset = cell2.getParent().getConstants();
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, offset));
 			} else if (cell2.getParent().getIsConstant() && cell2.getParent().isCollapsed()
 					&& cell1.getGlobalAddrs().size() > 0) {
 				// perform collapse for global arrays if + T
 //				cell1.getParent().collapse(false);
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, 0L));
 				graph.getCell(onode).getParent().setArray(true);
 			} else if (cell1.getParent().getIsConstant() && cell1.getParent().isCollapsed()
 					&& cell2.getGlobalAddrs().size() > 0) {
 //				cell2.getParent().collapse(false);
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode2, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode2, 0L));
 				graph.getCell(onode).getParent().setArray(true);
 			} else if (cell1.getParent().getIsConstant() && cell2.getParent().getIsConstant()) {
 				// cell1 and cell2 are both values (with value unknown)
@@ -771,12 +777,12 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				outCell.getParent().setIsConstant(true);
 			} else if (cell2.getParent().hasStride() || cell1.getParent().isArray()) {
 				// if value is unknown, but it is a index of array, track at offset 0
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, 0L));
 				Cell outCell = graph.getCell(onode);
 				outCell.getParent().setArray(true);
 				outCell.getParent().setPossibleStride(cell2.getParent().getPossibleStride());
 			} else if (cell1.getParent().hasStride() || cell2.getParent().isArray()) {
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode2, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode2, 0L));
 				Cell outCell = graph.getCell(onode);
 				outCell.getParent().setArray(true);
 				outCell.getParent().setPossibleStride(cell1.getParent().getPossibleStride());
@@ -802,21 +808,23 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			if (cell1 == null || cell1.getParent() == null || cell2 == null || cell2.getParent() == null)
 				break;
 			if (cell1.getParent().getConstants() != null && cell2.getParent().getConstants() != null) {
-				int offset1 = cell1.getParent().getConstants();
-				int offset2 = cell2.getParent().getConstants();
+				long offset1 = cell1.getParent().getConstants();
+				long offset2 = cell2.getParent().getConstants();
 				Cell outCell = graph.getCell(onode);
-				outCell.getParent().addConstants(offset1 - offset2);
+				outCell.getParent().addConstants(calculate(offset1, offset2, PcodeOp.INT_SUB,
+						pcodeOp.getOutput().getSize()));
 				break;
 			}
 
 			if (cell1.getParent().isCollapsed() && cell1.getParent().getConstants() == null) {
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, 0L));
 			} else if (cell2.getParent().getConstants() != null) {
-				int offset = cell2.getParent().getConstants();
+				long offset = cell2.getParent().getConstants();
 				if (offset == TOP)
-					graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, TOP));
+					graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, TOP));
 				else
-					graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, -offset));
+					graph.setRelation(onode, new Pair<Varnode, Long>(vnode1,
+						calculate(0, offset, PcodeOp.INT_SUB, pcodeOp.getOutput().getSize())));
 				graph.getCell(vnode1);
 			}
 			break;
@@ -901,8 +909,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 			// if cell1 and cell2 stores normal constants, calculate them
 			if (cell1.getParent().getConstants() != null && cell2.getParent().getConstants() != null) {
-				int offset1 = cell1.getParent().getConstants();
-				int offset2 = cell2.getParent().getConstants();
+				long offset1 = cell1.getParent().getConstants();
+				long offset2 = cell2.getParent().getConstants();
 				outCell = graph.getCell(onode);
 				outCell.getParent().setIsConstant(true);
 				if (cell1.getParent().isCollapsed() || cell2.getParent().isCollapsed())
@@ -916,9 +924,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				// multiplication implies a stride
 				if (pcodeOp.getOpcode() == PcodeOp.INT_MULT) {
 					if (cell1.getParent().getConstants() != null)
-						outCell.getParent().setPossibleStride(cell1.getParent().getConstants());
+						setPossibleStrideIfBounded(outCell.getParent(), cell1.getParent().getConstants());
 					else if (cell2.getParent().getConstants() != null)
-						outCell.getParent().setPossibleStride(cell2.getParent().getConstants());
+						setPossibleStrideIfBounded(outCell.getParent(), cell2.getParent().getConstants());
 				}
 			}
 
@@ -982,13 +990,15 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				// set the stride of out if possible
 				if (out != null && out.getParent() != null && input != null && input.getParent() != null
 						&& out.isLoopVariant && sameParent && allIsConst && !out.getParent().hasStride()) {
-					Integer oldValue = out.getParent().getConstants();
-					Integer newValue = input.getParent().getConstants();
-					if (oldValue != null && newValue != null && oldValue.intValue() != newValue.intValue()) {
-						int max = newValue.intValue() > oldValue.intValue() ? newValue.intValue() : oldValue.intValue();
-						int min = newValue.intValue() < oldValue.intValue() ? newValue.intValue() : oldValue.intValue();
-						int stride = max - min;
-						out.getParent().setPossibleStride(stride);
+					Long oldValue = out.getParent().getConstants();
+					Long newValue = input.getParent().getConstants();
+					if (oldValue != null && newValue != null && !oldValue.equals(newValue)) {
+						try {
+							long stride = Math.abs(Math.subtractExact(newValue, oldValue));
+							setPossibleStrideIfBounded(out.getParent(), stride);
+						} catch (ArithmeticException ignored) {
+							// The stride is outside the bounded object-layout range.
+						}
 					}
 				}
 				if (out != null) {
@@ -1010,26 +1020,27 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			if (cell2.getParent() != null && cell3.getParent() != null
 					&& cell2.getParent().getConstants() != null && cell3.getParent().getConstants() != null) {
 				// do not set collapse here because ghidra may make mistakes identifying arrays
-				int offset = cell2.getParent().getConstants();
-				int offset2 = cell3.getParent().getConstants();
+				long offset = cell2.getParent().getConstants();
+				long offset2 = cell3.getParent().getConstants();
 				if (offset == TOP || offset2 == TOP)
-					graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, TOP));
+					graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, TOP));
 				else
-					graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, offset * offset2));
+					graph.setRelation(onode, new Pair<Varnode, Long>(vnode1,
+							calculate(offset, offset2, PcodeOp.INT_MULT, onode.getSize())));
 				graph.getCell(vnode1);
 			} else {
 				// if one of the value is unknown, outCell is an array
-				graph.setRelation(onode, new Pair<Varnode, Integer>(vnode1, 0));
+				graph.setRelation(onode, new Pair<Varnode, Long>(vnode1, 0L));
 				outCell = graph.getCell(onode);
 				if (outCell.getParent() != null) outCell.getParent().setArray(true);
 				if (cell1.getParent() != null) cell1.getParent().setArray(true);
 			}
 
 			if (cell3.getParent() != null && cell3.getParent().getConstants() != null) {
-				int offset2 = cell3.getParent().getConstants();
+				long offset2 = cell3.getParent().getConstants();
 				Cell vnode1Cell = graph.getCell(vnode1);
 				if (vnode1Cell != null && vnode1Cell.getParent() != null)
-					vnode1Cell.getParent().setPossibleStride(offset2);
+					setPossibleStrideIfBounded(vnode1Cell.getParent(), offset2);
 			}
 			break;
 		case PcodeOp.CPOOLREF:
@@ -1043,17 +1054,42 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		return false;
 	}
 
-	private int calculate(int offset1, int offset2, int opcode, int outputSize) {
-		int bitWidth = Math.min(Integer.SIZE, Math.max(1, outputSize * Byte.SIZE));
-		long mask = bitWidth == Integer.SIZE ? 0xffffffffL : (1L << bitWidth) - 1;
-		long unsigned1 = Integer.toUnsignedLong(offset1) & mask;
-		long unsigned2 = Integer.toUnsignedLong(offset2) & mask;
-		long shiftAmount = Integer.toUnsignedLong(offset2);
-		int signed1 = signExtend(offset1, bitWidth);
-		int signed2 = signExtend(offset2, bitWidth);
+	private void setPossibleStrideIfBounded(DSNode node, long stride) {
+		if (stride >= Integer.MIN_VALUE && stride <= Integer.MAX_VALUE)
+			node.setPossibleStride((int) stride);
+	}
+
+	private int boundedObjectSize(long size) {
+		if (size <= 0)
+			return 0;
+		return size > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) size;
+	}
+
+	private int boundedObjectProduct(long left, long right) {
+		try {
+			return boundedObjectSize(Math.multiplyExact(left, right));
+		} catch (ArithmeticException ignored) {
+			return Integer.MAX_VALUE;
+		}
+	}
+
+	private long calculate(long offset1, long offset2, int opcode, int outputSize) {
+		int bitWidth = Math.min(Long.SIZE, Math.max(1, outputSize * Byte.SIZE));
+		long mask = bitWidth == Long.SIZE ? -1L : (1L << bitWidth) - 1;
+		long unsigned1 = offset1 & mask;
+		long unsigned2 = offset2 & mask;
+		long shiftAmount = offset2;
+		long signed1 = signExtend(offset1, bitWidth);
+		long signed2 = signExtend(offset2, bitWidth);
 		long result;
 
 		switch (opcode) {
+		case PcodeOp.INT_ADD:
+			result = unsigned1 + unsigned2;
+			break;
+		case PcodeOp.INT_SUB:
+			result = unsigned1 - unsigned2;
+			break;
 		case PcodeOp.BOOL_XOR:
 			return (unsigned1 != 0) != (unsigned2 != 0) ? 1 : 0;
 		case PcodeOp.INT_XOR:
@@ -1092,15 +1128,15 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		default:
 			return 0;
 		}
-		return (int) (result & mask);
+		return signExtend(result & mask, bitWidth);
 	}
 
-	private int signExtend(int value, int bitWidth) {
-		if (bitWidth >= Integer.SIZE)
+	private long signExtend(long value, int bitWidth) {
+		if (bitWidth >= Long.SIZE)
 			return value;
-		int mask = (1 << bitWidth) - 1;
-		int narrowed = value & mask;
-		int signBit = 1 << (bitWidth - 1);
+		long mask = (1L << bitWidth) - 1;
+		long narrowed = value & mask;
+		long signBit = 1L << (bitWidth - 1);
 		return (narrowed ^ signBit) - signBit;
 	}
 

@@ -17,13 +17,13 @@ import ghidra.program.model.pcode.VarnodeAST;
 
 public class Graph {
 	private HashMap<VarnodeAST, Cell> Ev = new HashMap<VarnodeAST, Cell>();
-	private HashMap<Varnode, Pair<Varnode, Integer>> varRelation = new HashMap<Varnode, Pair<Varnode, Integer>>();
+	private HashMap<Varnode, Pair<Varnode, Long>> varRelation = new HashMap<Varnode, Pair<Varnode, Long>>();
 	private HashMap<Address, CallSiteNode> callNodes = new HashMap<Address, CallSiteNode>();
 	private HashMap<Address, HashSet<CallSiteNode>> callNodesTemp = new HashMap<Address, HashSet<CallSiteNode>>();
 	private ArrayList<Varnode> args = new ArrayList<Varnode>();
 	private HashSet<Varnode> ret = new HashSet<Varnode>();
 	public HashMap<Function, CallSiteNode> funcArgMap = new HashMap<Function, CallSiteNode>();
-	public HashMap<Integer, Cell> stackObj = new HashMap<Integer, Cell>();
+	public HashMap<Long, Cell> stackObj = new HashMap<Long, Cell>();
 	private Function f;
 	public boolean changed = false;
 	public boolean resolvedNewCallSite = false;
@@ -33,7 +33,7 @@ public class Graph {
 	public HashMap<Function, Graph> allLocalGraphs;
 	private HashMap<PcodeOp, ArrayList<ClangToken>> mapping;
 	private HashMap<String, Cell> calleeargs = new HashMap<String, Cell>();
-	private HashMap<Integer, DSNode> stackObjPtr = new HashMap<Integer, DSNode>();
+	private HashMap<Long, DSNode> stackObjPtr = new HashMap<Long, DSNode>();
 	public HashMap<Address, HashSet<Cell>> memAccessInstrMap;
 
 	public HashMap<String, Cell> getCalleeargs() {
@@ -125,16 +125,16 @@ public class Graph {
 //		callNodes.put(addrlist.toString(), cn);
 //	}
 
-	public Pair<Varnode, Integer> getRelation(Varnode var) {
+	public Pair<Varnode, Long> getRelation(Varnode var) {
 		return this.varRelation.get(var);
 	}
 
-	public void setRelation(Varnode var, Pair<Varnode, Integer> rel) {
+	public void setRelation(Varnode var, Pair<Varnode, Long> rel) {
 		if (this.varRelation.containsKey(var)) {
-			Pair<Varnode, Integer> existingPair = this.varRelation.get(var);
-			if (existingPair.getK() == rel.getK() && existingPair.getV().intValue() == rel.getV().intValue())
+			Pair<Varnode, Long> existingPair = this.varRelation.get(var);
+			if (existingPair.getK() == rel.getK() && existingPair.getV().longValue() == rel.getV().longValue())
 				return;
-			if (existingPair.getK() != rel.getK() || existingPair.getV().intValue() != rel.getV().intValue()) {
+			if (existingPair.getK() != rel.getK() || existingPair.getV().longValue() != rel.getV().longValue()) {
 				Ev.remove(var);
 			}
 		}
@@ -145,15 +145,22 @@ public class Graph {
 	}
 
 	public Cell getOrCreateFromStack(long offset, Address addr) {
-		if (stackObj.containsKey((int) offset))
-			return stackObj.get((int) offset);
+		if (stackObj.containsKey(offset))
+			return stackObj.get(offset);
 
 		DSNode nnode = new DSNode(addr, this);
 		nnode.setOnStack(true);
 		Cell ncell = new Cell(nnode, 0);
-		stackObj.put((int) offset, ncell);
-		ncell.addStackLocs(f, (int) offset);
+		stackObj.put(offset, ncell);
+		ncell.addStackLocs(f, offset);
 		return ncell;
+	}
+
+	private int fieldOffset(long offset) {
+		if (offset < Integer.MIN_VALUE || offset > Integer.MAX_VALUE
+				|| offset == IndirectCallTargetResolving.TOP)
+			return IndirectCallTargetResolving.TOP_FIELD;
+		return (int) offset;
 	}
 	
 
@@ -184,9 +191,9 @@ public class Graph {
 			oldCell = Ev.get(var);
 		if (varRelation.containsKey(var)) {
 			// get Cell according to the relation with existing nodes
-			Pair<Varnode, Integer> vr = varRelation.get(var);
+			Pair<Varnode, Long> vr = varRelation.get(var);
 			Varnode varBase = vr.getK();
-			int offset = vr.getV();
+			long offset = vr.getV();
 			Cell baseCell;
 			DSNode baseNode;
 
@@ -214,28 +221,28 @@ public class Graph {
 						newCell.setRSPOffset(this.getF(), offset);
 					}
 					Ev.put((VarnodeAST) var, newCell);
-				} else if (baseNode.isCollapsed() || baseField == IndirectCallTargetResolving.TOP
+				} else if (baseNode.isCollapsed() || baseField == IndirectCallTargetResolving.TOP_FIELD
 						|| offset == IndirectCallTargetResolving.TOP) {
 					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(0));
 				} else if (baseNode.isArray() && baseNode.getPossibleStride() != null)
 					Ev.put((VarnodeAST) var,
-							baseNode.getOrCreateCell(IndirectCallTargetResolving.mod((offset + baseField), baseNode.getPossibleStride())));
+							baseNode.getOrCreateCell(fieldOffset(IndirectCallTargetResolving.mod(offset + baseField, (long) baseNode.getPossibleStride()))));
 				else
-					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(offset + baseField));
+					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffset(offset + baseField)));
 
 			} else if (varBase.getAddress().isMemoryAddress() && globalRegion.findPtr(varBase.getAddress()) != null) {
 				baseCell = globalRegion.getGlobalMem(varBase.getAddress());
 				if (baseCell != null && baseCell.getParent() != null) {
 					baseNode = baseCell.getParent();
 					int baseField = baseCell.getFieldOffset();
-					if (baseNode.isCollapsed() || baseField == IndirectCallTargetResolving.TOP
+					if (baseNode.isCollapsed() || baseField == IndirectCallTargetResolving.TOP_FIELD
 							|| offset == IndirectCallTargetResolving.TOP) {
 						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(0));
 					} else if (baseNode.isArray() && baseNode.getPossibleStride() != null)
 						Ev.put((VarnodeAST) var,
-								baseNode.getOrCreateCell(IndirectCallTargetResolving.mod((offset + baseField), baseNode.getPossibleStride())));
+								baseNode.getOrCreateCell(fieldOffset(IndirectCallTargetResolving.mod(offset + baseField, (long) baseNode.getPossibleStride()))));
 					else
-						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(offset + baseField));
+						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffset(offset + baseField)));
 				} else {
 					// Orphaned cell: findPtr matched an entry in regionPtrMap,
 					// but getGlobalMem returned a Cell whose parent DSNode was
@@ -244,7 +251,7 @@ public class Graph {
 					// the null parent.
 					baseNode = new DSNode(varBase.getPCAddress(), this);
 					if (varBase.isConstant())
-						baseNode.addConstants((int) varBase.getOffset());
+						baseNode.addConstants(varBase.getOffset());
 					baseCell = new Cell(baseNode, 0);
 					Ev.put((VarnodeAST) varBase, baseCell);
 					Ev.put((VarnodeAST) var, baseCell);
@@ -253,7 +260,7 @@ public class Graph {
 				// need to create new node for baseNode
 				baseNode = new DSNode(varBase.getPCAddress(), this);
 				if (varBase.isConstant())
-					baseNode.addConstants((int) varBase.getOffset());
+					baseNode.addConstants(varBase.getOffset());
 				baseCell = new Cell(baseNode, 0);
 				Ev.put((VarnodeAST) varBase, baseCell);
 
@@ -272,15 +279,15 @@ public class Graph {
 				else if (offset == IndirectCallTargetResolving.TOP) {
 					Ev.put((VarnodeAST) var, baseCell);
 				} else
-					Ev.put((VarnodeAST) var, new Cell(baseNode, offset));
+					Ev.put((VarnodeAST) var, new Cell(baseNode, fieldOffset(offset)));
 			}
 			if (!baseNode.isCollapsed()) {
 				if (baseNode.isArray() && baseNode.getPossibleStride() != null)
-					offset = IndirectCallTargetResolving.mod(offset, baseNode.getPossibleStride());
+					offset = IndirectCallTargetResolving.mod(offset, (long) baseNode.getPossibleStride());
 				HashSet<Address> keySet = new HashSet<Address>(baseCell.getPossiblePointers());
 				for (Address ptr : keySet) {
 					try {
-						Ev.get(var).addPointersWithLoading(ptr.add(offset));
+					Ev.get(var).addPointersWithLoading(ptr.add(offset));
 					} catch (Exception e) {
 						baseCell.getPossiblePointers().remove(ptr);
 					}
@@ -299,15 +306,15 @@ public class Graph {
 					if (fp != null || globalRegion.findPtr(memAddr) != null)
 						newCell.addPointersWithLoading(memAddr);
 					else
-						dsNode.addConstants((int) var.getOffset());
+						dsNode.addConstants(var.getOffset());
 				} catch (Exception e) {
-					dsNode.addConstants((int) var.getOffset());
+					dsNode.addConstants(var.getOffset());
 				}
 			}
 			String varStr = var.toString(this.getCurrentProgram().getLanguage());
 			if (varStr.equals("RSP") || varStr.equals("ESP")) {
 				dsNode.addLocations(new Pair<String, Long>("S_" + f.getEntryPoint().toString(), (long) 0));
-				newCell.setRSPOffset(this.getF(), 0);
+				newCell.setRSPOffset(this.getF(), 0L);
 			}
 			Ev.put((VarnodeAST) var, newCell);
 		}
@@ -474,7 +481,7 @@ public class Graph {
 			if (actualArgCell == null || formalArgCell == null || formalArgCell.getParent() == null)
 				continue;
 			if (actualArgCell.isRSP(this.f)) {
-				int stackoffset = actualArgCell.getRSPOffset(this.f);
+				long stackoffset = actualArgCell.getRSPOffset(this.f);
 				int objsize = formalArgCell.getParent().getSize() - formalArgCell.getParent().getMinOffset();
 				this.mergeStackObj(actualArgCell, stackoffset, objsize);
 			}
@@ -676,8 +683,8 @@ public class Graph {
 		return false;
 	}
 
-	private void mergeStackObj(Cell actualArgCell, int stackoffset, int objsize) {
-		ArrayList<Integer> keyset = new ArrayList<Integer>();
+	private void mergeStackObj(Cell actualArgCell, long stackoffset, int objsize) {
+		ArrayList<Long> keyset = new ArrayList<Long>();
 		keyset.addAll(stackObj.keySet());
 		Collections.sort(keyset);
 		assert (actualArgCell.getOutEdges() == stackObj.get(stackoffset));
@@ -686,9 +693,9 @@ public class Graph {
 			return;
 		int originCellOffset = actualArgCell.getFieldOffset();
 		int existSize = curObjPtr.getSize(); // we don't merge if it's been merged before
-		for (int i : keyset) {
+		for (long i : keyset) {
 			if (i > existSize - originCellOffset + stackoffset && i < stackoffset + objsize) {
-				Cell newCell = curObjPtr.getOrCreateCell(i - stackoffset + originCellOffset);
+				Cell newCell = curObjPtr.getOrCreateCell(fieldOffset(i - stackoffset + originCellOffset));
 				newCell.addOutEdges(stackObj.get(i));
 //				stackObj.remove(i);
 			}
@@ -696,11 +703,11 @@ public class Graph {
 		this.addStackObjPtr(stackoffset, curObjPtr);
 	}
 
-	public HashMap<Integer, DSNode> getStackObjPtr() {
+	public HashMap<Long, DSNode> getStackObjPtr() {
 		return stackObjPtr;
 	}
 
-	public void addStackObjPtr(int offset, DSNode stackObj) {
+	public void addStackObjPtr(long offset, DSNode stackObj) {
 		DSNode oldObj = this.stackObjPtr.get(offset);
 		if (oldObj != null) {
 			oldObj.getStackObjPtrOffset().remove(offset);

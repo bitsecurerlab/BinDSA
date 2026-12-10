@@ -30,9 +30,9 @@ public class Cell {
 	public HashSet<Address> possiblePointers;
 	private HashSet<String> allInCallSites;
 	private HashSet<Address> globalAddrs;
-	private HashMap<Function, HashSet<Integer>> stackLocs;
+	private HashMap<Function, HashSet<Long>> stackLocs;
 	private HashSet<String> calleeArgLabel; // used for cloned Cells
-	private HashMap<Function, Integer> isRSP;
+	private HashMap<Function, Long> isRSP;
 	public boolean isLoopVariant;
 	private boolean isTainted;
 	private HashSet<Function> readFunc;
@@ -50,10 +50,10 @@ public class Cell {
 			parent.insertMember(fieldOffset, this);
 		this.inCallsite = new HashSet<Pair<CallSiteNode, String>>();
 		this.possiblePointers = new HashSet<Address>();
-		this.stackLocs = new HashMap<Function, HashSet<Integer>>();
+		this.stackLocs = new HashMap<Function, HashSet<Long>>();
 		this.allInCallSites = new HashSet<String>();
 		this.globalAddrs = new HashSet<Address>();
-		this.isRSP = new HashMap<Function, Integer>();
+		this.isRSP = new HashMap<Function, Long>();
 		this.isLoopVariant = false;
 		this.readFunc = new HashSet<Function>();
 		this.writeFunc = new HashSet<Function>();
@@ -140,30 +140,30 @@ public class Cell {
 		this.calleeArgLabel.add(argLabel);
 	}
 
-	public HashSet<Integer> getStackLocs(Function func) {
+	public HashSet<Long> getStackLocs(Function func) {
 		return stackLocs.get(func);
 	}
 
-	public HashMap<Function, HashSet<Integer>> getStackLocs() {
+	public HashMap<Function, HashSet<Long>> getStackLocs() {
 		return stackLocs;
 	}
 
-	public void addStackLocs(Function func, Integer stackLoc) {
+	public void addStackLocs(Function func, Long stackLoc) {
 		if (!this.stackLocs.containsKey(func))
-			this.stackLocs.put(func, new HashSet<Integer>());
-		HashSet<Integer> locs = this.stackLocs.get(func);
+			this.stackLocs.put(func, new HashSet<Long>());
+		HashSet<Long> locs = this.stackLocs.get(func);
 		locs.add(stackLoc);
 	}
 
-	public void setRSPOffset(Function func, Integer b) {
+	public void setRSPOffset(Function func, Long b) {
 		this.isRSP.put(func, b);
 	}
 
-	public int getRSPOffset(Function func) {
+	public long getRSPOffset(Function func) {
 		return this.isRSP.get(func);
 	}
 
-	public HashMap<Function, Integer> getRSPOffset() {
+	public HashMap<Function, Long> getRSPOffset() {
 		return this.isRSP;
 	}
 
@@ -592,10 +592,10 @@ public class Cell {
 			});
 			sortedStackKeys.addAll(mergedCell.getStackLocs().keySet());
 			for (Function key : sortedStackKeys) {
-				HashSet<Integer> stackLocSet = new HashSet<Integer>();
+				HashSet<Long> stackLocSet = new HashSet<Long>();
 				stackLocSet.addAll(mergedCell.getStackLocs(key));
 				if (stackLocSet.size() > 0) {
-					for (Integer stackLoc : stackLocSet) {
+					for (Long stackLoc : stackLocSet) {
 						mergedCell.getStackLocs(key).remove(stackLoc);
 						cell2.addStackLocs(key, stackLoc);
 						Graph curg = g.getAllLocalGraphs().get(key);
@@ -608,7 +608,7 @@ public class Cell {
 			sortedRspKeys.addAll(mergedCell.getRSPOffset().keySet());
 			for (Function key : sortedRspKeys) {
 				if (mergedCell.isRSP(key)) {
-					int offset = mergedCell.getRSPOffset(key);
+					long offset = mergedCell.getRSPOffset(key);
 					mergedCell.setRSPOffset(key, null);
 					cell2.setRSPOffset(key, offset);
 				}
@@ -621,7 +621,7 @@ public class Cell {
 
 		if (parent1.getGraph() == parent2.getGraph()) {
 			parent2.getStackObjPtrOffset().addAll(parent1.getStackObjPtrOffset());
-			for (int offset : parent1.getStackObjPtrOffset())
+			for (long offset : parent1.getStackObjPtrOffset())
 				g.getStackObjPtr().put(offset, parent2);
 			parent1.getStackObjPtrOffset().clear();
 		}
