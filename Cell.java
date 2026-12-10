@@ -460,9 +460,9 @@ public class Cell {
 //							}
 							List<Function> targets = new ArrayList<>();
 							for (Address address : fps) {
-								int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
-								address = currProg.getAddressFactory().getAddress(as, address.getOffset());
-								csn.addResolved(address);
+								address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
+								if (address == null)
+									continue;
 								if (!existingTargets.contains(address)) {
 									resolvedNew = true;
 									Function fp = currProg.getFunctionManager().getFunctionAt(address);
@@ -521,8 +521,9 @@ public class Cell {
 //								}
 								List<Function> targets = new ArrayList<>();
 								for (Address address : fps2) {
-									int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
-									address = currProg.getAddressFactory().getAddress(as, address.getOffset());
+									address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
+									if (address == null)
+									continue;
 									csn.addResolved(address);
 									if (!existingTargets.contains(address)) {
 										resolvedNew = true;
@@ -807,8 +808,9 @@ public class Cell {
 						if (instr != null) {
 							for (Address address : fps) {
 								csn.getGraph().resolvedNewCallSite = true;
-								int as = currProg.getAddressFactory().getAddressSpace("ram").getSpaceID();
-								address = currProg.getAddressFactory().getAddress(as, address.getOffset());
+								address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
+								if (address == null)
+									continue;
 								Function func = currProg.getFunctionManager().getFunctionAt(address);
 								targets.add(func);
 								instr.addOperandReference(0, address, RefType.COMPUTED_CALL, SourceType.USER_DEFINED);

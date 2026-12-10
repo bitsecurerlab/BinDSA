@@ -127,17 +127,26 @@ public class GlobalRegion extends Graph{
 	}
 	
 	public Cell findPtr(Address s) {
+		if (s == null)
+			return null;
 		if (contains(s))
 			return regionPtrMap.get(s);
 		for (Address start : regionSize.keySet()) {
+			if (!s.getAddressSpace().equals(start.getAddressSpace()))
+				continue;
 			int size = regionSize.get(start);
 			int a = s.compareTo(start);
-			int b = s.compareTo(start.add(size));
-			if (a >= 0 && b < 0) {
-				DSNode regionStart = regionPtrMap.get(start).getParent();
+			if (a >= 0) {
+				long delta = s.subtract(start);
+				if (delta < 0 || delta >= size || delta > Integer.MAX_VALUE)
+					continue;
+				Cell regionCell = regionPtrMap.get(start);
+				if (regionCell == null || regionCell.getParent() == null)
+					continue;
+				DSNode regionStart = regionCell.getParent();
 				if (regionStart.getPossibleStride() != null)
-					return regionStart.getOrCreateCell(IndirectCallTargetResolving.mod((int) s.subtract(start), regionStart.getPossibleStride()));
-				return regionStart.getOrCreateCell((int) s.subtract(start));
+					return regionStart.getOrCreateCell(IndirectCallTargetResolving.mod((int) delta, regionStart.getPossibleStride()));
+				return regionStart.getOrCreateCell((int) delta);
 			}
 		}
 		return null;
@@ -211,11 +220,10 @@ public class GlobalRegion extends Graph{
 				
 				return true;
 			}
-			MemoryBlock mb = currentProgram.getMemory().getBlock(".text");
-			Address textBegin = mb.getStart();
-			Address textEnd = mb.getEnd();
+			MemoryBlock textBlock = currentProgram.getMemory().getBlock(".text");
 
-			if (dataSize > 4) {
+			int pointerSize = currentProgram.getDefaultPointerSize();
+			if (dataSize > pointerSize) {
 				int datatypesize = data.getDataType().getLength();
 				if (data.isArray()) {
 					mem.getParent().setArray(true);
@@ -232,21 +240,13 @@ public class GlobalRegion extends Graph{
 					mem.getParent().setPossibleStride(datatypesize);
 				}
 				byte[] memcont = data.getBytes();
-				for (int i = 0; i < memcont.length && i + 3 < memcont.length; i += 4) {
-					byte[] submemcont = new byte[] { memcont[i], memcont[i + 1], memcont[i + 2], memcont[i + 3] };
-					String hex = bytesToHex(submemcont);
-					Address newAddr = currentProgram.getAddressFactory().getAddress(
-							currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-							new BigInteger(hex, 16).longValue());
+				for (int i = 0; i + pointerSize <= memcont.length; i += pointerSize) {
+					Address newAddr = pointerFromBytes(memcont, i, pointerSize);
 					if (newAddr == null)
 						continue;
 					Instruction instr = currentProgram.getListing().getInstructionAt(newAddr);
 
-					boolean isText;
-					if (newAddr.getOffset() <= textEnd.getOffset() && newAddr.getOffset() >= textBegin.getOffset())
-						isText = true;
-					else
-						isText = false;
+					boolean isText = textBlock != null && textBlock.contains(newAddr);
 					// if the stored pointer points to an valid instruction
 					if (instr != null) {
 						IndirectCallTargetResolving.isFuncPointer(newAddr, currentProgram);
@@ -312,20 +312,15 @@ public class GlobalRegion extends Graph{
 				return true;
 			}
 
-			// the size is smaller than 4
+			// A value smaller than the architecture's pointer width cannot be a pointer.
+			if (dataSize < pointerSize)
+				return false;
 			byte[] memcont = data.getBytes();
-			String hex = bytesToHex(memcont);
-			Address newAddr = currentProgram.getAddressFactory().getAddress(
-					currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-					new BigInteger(hex, 16).longValue());
+			Address newAddr = pointerFromBytes(memcont, 0, Math.min(pointerSize, memcont.length));
 			if (newAddr == null)
 				return false;
 			Instruction instr = currentProgram.getListing().getInstructionAt(newAddr);
-			boolean isText;
-			if (newAddr.getOffset() <= textEnd.getOffset() && newAddr.getOffset() >= textBegin.getOffset())
-				isText = true;
-			else
-				isText = false;
+			boolean isText = textBlock != null && textBlock.contains(newAddr);
 			if (instr != null) {
 				IndirectCallTargetResolving.isFuncPointer(newAddr, currentProgram);
 				Cell out = null;
@@ -382,15 +377,24 @@ public class GlobalRegion extends Graph{
 	public String bytesToHex(byte[] bytes) {
 		char[] HEX_ARRAY = "0123456789abcdef".toCharArray();
 		char[] hexChars = new char[bytes.length * 2];
-		// the bytes array is in the reverse order
+		boolean littleEndian = !currentProgram.getLanguage().isBigEndian();
 		for (int j = 0; j < bytes.length; j++) {
 			int v = bytes[j] & 0xFF;
-			int i = bytes.length - j - 1;
+			int i = littleEndian ? bytes.length - j - 1 : j;
 			hexChars[i * 2] = HEX_ARRAY[v >>> 4];
 			hexChars[i * 2 + 1] = HEX_ARRAY[v & 0x0f];
 		}
 
 		return new String(hexChars);
+	}
+
+	private Address pointerFromBytes(byte[] bytes, int offset, int length) {
+		if (length <= 0 || length > Long.BYTES || offset < 0 || offset + length > bytes.length)
+			return null;
+		byte[] pointerBytes = new byte[length];
+		System.arraycopy(bytes, offset, pointerBytes, 0, length);
+		long value = new BigInteger(bytesToHex(pointerBytes), 16).longValue();
+		return IndirectCallTargetResolving.toDefaultAddress(currentProgram, value);
 	}
 	
 }

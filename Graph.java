@@ -300,8 +300,7 @@ public class Graph {
 			if (var.isConstant()) {
 				// the constant could be a pointer
 				try {
-					Address memAddr = this.getCurrentProgram().getAddressFactory()
-						.getAddress(this.getCurrentProgram().getAddressFactory().getAddressSpace("ram").getSpaceID(), var.getOffset());
+					Address memAddr = IndirectCallTargetResolving.toDefaultAddress(this.getCurrentProgram(), var.getOffset());
 					Function fp = this.getCurrentProgram().getFunctionManager().getFunctionAt(memAddr);
 					if (fp != null || globalRegion.findPtr(memAddr) != null)
 						newCell.addPointersWithLoading(memAddr);

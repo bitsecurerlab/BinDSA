@@ -97,6 +97,23 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	public static String decompiledPath = System.getProperty("user.home") + "/spec2006x86/decompiled/";
 	public static String memAccessPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/mem_access.txt";
 	public static HashSet<Function> targetFuncSuperSet = new HashSet<Function>();
+
+	public static Address toDefaultAddress(Program program, long offset) {
+		try {
+			return program.getAddressFactory().getDefaultAddressSpace().getAddress(offset);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	public static Address asMemoryAddress(Program program, Address address) {
+		if (address == null)
+			return null;
+		if (address.isMemoryAddress() || address.isExternalAddress())
+			return address;
+		return toDefaultAddress(program, address.getOffset());
+	}
+
 	public JSONArray nodes = new JSONArray();
 	public JSONArray edges = new JSONArray();
 	HashMap<String, JSONObject> funcMap = new HashMap<String, JSONObject>();
@@ -423,8 +440,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 
 			if (offset.isMemoryAddress())
 				return offset;
-			Address memAddr = currentProgram.getAddressFactory().getAddress(
-					currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(), offset.getOffset());
+			Address memAddr = asMemoryAddress(currentProgram, offset);
 			if (memAddr == null)
 				return null;
 			Instruction instr = currentProgram.getListing().getInstructionAt(memAddr);
@@ -455,8 +471,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	}
 
 	public static Address isFuncPointer(Address p, Program curProgram) {
-		Address memAddr = curProgram.getAddressFactory()
-				.getAddress(curProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(), p.getOffset());
+		Address memAddr = asMemoryAddress(curProgram, p);
+		if (memAddr == null)
+			return null;
 		Function fp = curProgram.getFunctionManager().getFunctionAt(memAddr);
 		if (fp != null) {
 			IndirectCallTargetResolving.targetFuncSuperSet.add(fp);
@@ -625,11 +642,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			HashSet<Address> addrs = new HashSet<Address>();
 			addrs.addAll(func.getPossiblePointers());
 			for (Address funcAddr : addrs) {
-				if (!funcAddr.isMemoryAddress())
-					funcAddr = currentProgram.getAddressFactory().getAddress(
-							currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-							funcAddr.getOffset());
-
+				funcAddr = asMemoryAddress(currentProgram, funcAddr);
+				if (funcAddr == null)
+					continue;
 				fp = this.currentProgram.getFunctionManager().getFunctionAt(funcAddr);
 
 				if (fp != null) {
@@ -707,8 +722,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		case PcodeOp.PTRSUB:
 			if (pcodeOp.getInput(0).isConstant() && pcodeOp.getInput(0).getOffset() == 0) {
 				Address offset = pcodeOp.getInput(1).getAddress();
-				Address memAddr = currentProgram.getAddressFactory().getAddress(
-						currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(), offset.getOffset());
+				Address memAddr = asMemoryAddress(currentProgram, offset);
 				if (memAddr != null && (currentProgram.getListing().getDataAt(memAddr) != null
 						|| isFuncPointer(memAddr, currentProgram) != null)) {
 					Cell outCell = graph.getCell(pcodeOp.getOutput());
@@ -1174,10 +1188,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 					TreeSet<Address> allAddr = new TreeSet<Address>(ADDR_ASC);
 					allAddr.addAll(cs.getFunc().getPossiblePointers());
 					for (Address funcAddr : allAddr) {
-						if (!funcAddr.isMemoryAddress())
-							funcAddr = currentProgram.getAddressFactory().getAddress(
-									currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-									funcAddr.getOffset());
+						funcAddr = asMemoryAddress(currentProgram, funcAddr);
+						if (funcAddr == null)
+							continue;
 						Function fp = this.currentProgram.getFunctionManager().getFunctionAt(funcAddr);
 						if (fp != null && !scc.contains(fp) && allBUGraphs.get(fp) != null) {
 							clonedcs.add(cs);
@@ -1189,10 +1202,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				TreeSet<Address> allAddr = new TreeSet<Address>(ADDR_ASC);
 				allAddr.addAll(cs.getFunc().getPossiblePointers());
 				for (Address funcAddr : allAddr) {
-					if (!funcAddr.isMemoryAddress())
-						funcAddr = currentProgram.getAddressFactory().getAddress(
-								currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-								funcAddr.getOffset());
+					funcAddr = asMemoryAddress(currentProgram, funcAddr);
+					if (funcAddr == null)
+						continue;
 					Function fp = this.currentProgram.getFunctionManager().getFunctionAt(funcAddr);
 					Graph callee = allBUGraphs.get(fp);
 					if (fp != null && !scc.contains(fp) && callee != null) {
@@ -1202,7 +1214,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 							continue;
 						}
 						resolveCallee(g, fp, cs);
-						cs.addResolved(funcAddr);
+//						cs.addResolved(funcAddr);
 						cs.setResolved(true);
 
 					}
@@ -1248,10 +1260,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			if (cs.getFunc().getParent() != null) {
 				TreeSet<Address> ptrs = new TreeSet<Address>(ADDR_ASC);
 				for (Address funcAddr : cs.getFunc().getPossiblePointers()) {
-					if (!funcAddr.isMemoryAddress())
-						funcAddr = currentProgram.getAddressFactory().getAddress(
-								currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-								funcAddr.getOffset());
+					funcAddr = asMemoryAddress(currentProgram, funcAddr);
+					if (funcAddr == null)
+						continue;
 					Function fp = this.currentProgram.getFunctionManager().getFunctionAt(funcAddr);
 					if (fp != null && scc.contains(fp) && allBUGraphs.get(fp) != null) {
 						ptrs.add(funcAddr);
@@ -1409,11 +1420,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 					TreeSet<Address> targetAddresses = new TreeSet<>(ADDR_ASC);
 					targetAddresses.addAll(callSite.getFunc().getPossiblePointers());
 					for (Address targetAddress : targetAddresses) {
-						if (!targetAddress.isMemoryAddress()) {
-							targetAddress = currentProgram.getAddressFactory().getAddress(
-									currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-									targetAddress.getOffset());
-						}
+						targetAddress = asMemoryAddress(currentProgram, targetAddress);
+						if (targetAddress == null)
+							continue;
 						Function callee = currentProgram.getFunctionManager().getFunctionAt(targetAddress);
 						if (callee != null && !scc.contains(callee))
 							resolveCaller(graph, callee, callSite);
@@ -1452,10 +1461,9 @@ public class IndirectCallTargetResolving extends GhidraScript {
 					allAddr.addAll(cs.getFunc().getPossiblePointers());
 					DebugUtil.print(allAddr.toString());
 					for (Address funcAddr : allAddr) {
-						if (!funcAddr.isMemoryAddress())
-							funcAddr = currentProgram.getAddressFactory().getAddress(
-									currentProgram.getAddressFactory().getAddressSpace("ram").getSpaceID(),
-									funcAddr.getOffset());
+						funcAddr = asMemoryAddress(currentProgram, funcAddr);
+						if (funcAddr == null)
+							continue;
 						Function fp = this.currentProgram.getFunctionManager().getFunctionAt(funcAddr);
 						if (fp != null) {
 							callees.add(fp);
@@ -1675,7 +1683,11 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			else {
 				if (skip > 0 && lastAddr != null) {
 					skip = 0;
-					datasize.put(lastAddr, (int) (addr.getOffset() - 4 - lastAddr.getOffset()));
+					if (addr.getAddressSpace().equals(lastAddr.getAddressSpace())) {
+						long gap = addr.subtract(lastAddr) - Integer.BYTES;
+						if (gap > 0 && gap <= Integer.MAX_VALUE)
+							datasize.put(lastAddr, (int) gap);
+					}
 				}
 				lastAddr = addr;
 			}
