@@ -38,8 +38,13 @@ Run the analysis from the project directory:
 For example, to reproduce bzip2's indirect call targets, disable node collapse:
 
 ```sh
-BINDSA_DISABLE_COLLAPSE=1 ./run.sh data/bzip2 /tmp/bzip2-results
+BINDSA_DISABLE_COLLAPSE=1 ./run.sh data/x86_32/bzip2 /tmp/bzip2-results
 ```
+
+The bundled binaries are grouped by architecture under `data/x86_32/` and
+`data/x86_64/`. For example, use `data/x86_32/bzip2` or
+`data/x86_64/bzip2`. `run_all.sh` defaults to `data/x86_32/`. Set `BIN_DIR`
+to select another architecture directory.
 
 Collapse mode is enabled by default.
 
@@ -47,7 +52,7 @@ To skip top-down analysis while retaining local and bottom-up analysis, set
 `BINDSA_DISABLE_TOPDOWN=1`:
 
 ```sh
-BINDSA_DISABLE_TOPDOWN=1 ./run.sh data/milc /tmp/milc-no-topdown
+BINDSA_DISABLE_TOPDOWN=1 ./run.sh data/x86_32/milc /tmp/milc-no-topdown
 ```
 
 Top-down remains enabled by default.

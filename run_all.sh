@@ -5,11 +5,11 @@ usage() {
 	cat >&2 <<'EOF'
 Usage: run_all.sh [output-directory]
 
-Runs run.sh once for every file in data/, writing each binary's results to
+Runs run.sh once for every file in data/x86_32/, writing each binary's results to
 <output-directory>/<binary-name>/. The default output directory is ./out.
 
-Set BIN_DIR to use a different input directory. Set GHIDRA_HOME or
-GHIDRA_ANALYZE_HEADLESS as described by run.sh.
+Set BIN_DIR to use a different input directory, such as data/x86_64/. Set
+GHIDRA_HOME or GHIDRA_ANALYZE_HEADLESS as described by run.sh.
 EOF
 }
 
@@ -19,7 +19,7 @@ if [[ $# -gt 1 ]]; then
 fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BIN_DIR="${BIN_DIR:-$SCRIPT_DIR/data}"
+BIN_DIR="${BIN_DIR:-$SCRIPT_DIR/data/x86_32}"
 OUTPUT_DIR="${1:-$SCRIPT_DIR/out}"
 
 if [[ ! -d "$BIN_DIR" ]]; then
