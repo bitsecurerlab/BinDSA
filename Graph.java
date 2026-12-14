@@ -11,6 +11,7 @@ import ghidra.app.decompiler.ClangToken;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.lang.Register;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.pcode.VarnodeAST;
@@ -197,15 +198,15 @@ public class Graph {
 			Cell baseCell;
 			DSNode baseNode;
 
-			String varBaseStr = varBase.toString(this.getCurrentProgram().getLanguage());
+			boolean stackPointerBase = isStackPointer(varBase);
 
 			if (Ev.containsKey(varBase) && Ev.get(varBase) != null && Ev.get(varBase).getParent() != null) {
 				baseCell = Ev.get(varBase);
 				baseNode = baseCell.getParent();
 				int baseField = baseCell.getFieldOffset();
-				// if varBase is RSP, we will create a new DSNode for var, we don't use the
+				// if varBase is the stack pointer, we will create a new DSNode for var, we don't use the
 				// DSNode for varBase
-				if (varBaseStr.equals("RSP") || varBaseStr.equals("ESP")) {
+				if (stackPointerBase) {
 					// TODO: need to check whether new node is necessary
 					DSNode dsNode = new DSNode(var.getPCAddress(), this);
 					Cell newCell = new Cell(dsNode, 0);
@@ -218,7 +219,7 @@ public class Graph {
 							isTainted |= stackPtr.isTainted();
 						newCell.setTainted(isTainted);
 						newCell.setOutEdges(stackobj);
-						newCell.setRSPOffset(this.getF(), offset);
+						newCell.setStackPointerOffset(this.getF(), offset);
 					}
 					Ev.put((VarnodeAST) var, newCell);
 				} else if (baseNode.isCollapsed() || baseField == IndirectCallTargetResolving.TOP_FIELD
@@ -264,14 +265,14 @@ public class Graph {
 				baseCell = new Cell(baseNode, 0);
 				Ev.put((VarnodeAST) varBase, baseCell);
 
-				if (varBaseStr.equals("RSP") || varBaseStr.equals("ESP")) {
+				if (stackPointerBase) {
 					DSNode dsNode = new DSNode(var.getPCAddress(), this);
 					Cell newCell = new Cell(dsNode, 0);
 					dsNode.addLocations(new Pair<String, Long>("S_" + f.getEntryPoint().toString(), (long) offset));
 					if (offset < 0) {
 						Cell stackobj = getOrCreateFromStack(offset, var.getPCAddress());
 						newCell.setOutEdges(stackobj);
-						newCell.setRSPOffset(this.getF(), offset);
+						newCell.setStackPointerOffset(this.getF(), offset);
 					}
 					Ev.put((VarnodeAST) var, newCell);
 				}
@@ -310,10 +311,9 @@ public class Graph {
 					dsNode.addConstants(var.getOffset());
 				}
 			}
-			String varStr = var.toString(this.getCurrentProgram().getLanguage());
-			if (varStr.equals("RSP") || varStr.equals("ESP")) {
+			if (isStackPointer(var)) {
 				dsNode.addLocations(new Pair<String, Long>("S_" + f.getEntryPoint().toString(), (long) 0));
-				newCell.setRSPOffset(this.getF(), 0L);
+				newCell.setStackPointerOffset(this.getF(), 0L);
 			}
 			Ev.put((VarnodeAST) var, newCell);
 		}
@@ -362,6 +362,21 @@ public class Graph {
 
 	public Program getCurrentProgram() {
 		return this.f.getProgram();
+	}
+
+	private boolean isStackPointer(Varnode var) {
+		if (var == null || !var.isRegister())
+			return false;
+		Program program = getCurrentProgram();
+		Register stackPointer = program.getCompilerSpec().getStackPointer();
+		Register register = program.getLanguage().getRegister(var.getAddress(), var.getSize());
+		if (stackPointer == null || register == null)
+			return false;
+		if (register.equals(stackPointer) || register.getAddress().equals(stackPointer.getAddress()))
+			return true;
+		Register base = register.getBaseRegister();
+		Register stackBase = stackPointer.getBaseRegister();
+		return base != null && base.equals(stackBase);
 	}
 
 	public void setAllGlobals(GlobalRegion map) {
@@ -479,8 +494,8 @@ public class Graph {
 			}
 			if (actualArgCell == null || formalArgCell == null || formalArgCell.getParent() == null)
 				continue;
-			if (actualArgCell.isRSP(this.f)) {
-				long stackoffset = actualArgCell.getRSPOffset(this.f);
+			if (actualArgCell.hasStackPointerOffset(this.f)) {
+				long stackoffset = actualArgCell.getStackPointerOffset(this.f);
 				int objsize = formalArgCell.getParent().getSize() - formalArgCell.getParent().getMinOffset();
 				this.mergeStackObj(actualArgCell, stackoffset, objsize);
 			}

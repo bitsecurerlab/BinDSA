@@ -32,7 +32,7 @@ public class Cell {
 	private HashSet<Address> globalAddrs;
 	private HashMap<Function, HashSet<Long>> stackLocs;
 	private HashSet<String> calleeArgLabel; // used for cloned Cells
-	private HashMap<Function, Long> isRSP;
+	private HashMap<Function, Long> stackPointerOffsets;
 	public boolean isLoopVariant;
 	private boolean isTainted;
 	private HashSet<Function> readFunc;
@@ -53,7 +53,7 @@ public class Cell {
 		this.stackLocs = new HashMap<Function, HashSet<Long>>();
 		this.allInCallSites = new HashSet<String>();
 		this.globalAddrs = new HashSet<Address>();
-		this.isRSP = new HashMap<Function, Long>();
+		this.stackPointerOffsets = new HashMap<Function, Long>();
 		this.isLoopVariant = false;
 		this.readFunc = new HashSet<Function>();
 		this.writeFunc = new HashSet<Function>();
@@ -155,20 +155,20 @@ public class Cell {
 		locs.add(stackLoc);
 	}
 
-	public void setRSPOffset(Function func, Long b) {
-		this.isRSP.put(func, b);
+	public void setStackPointerOffset(Function func, Long b) {
+		this.stackPointerOffsets.put(func, b);
 	}
 
-	public long getRSPOffset(Function func) {
-		return this.isRSP.get(func);
+	public long getStackPointerOffset(Function func) {
+		return this.stackPointerOffsets.get(func);
 	}
 
-	public HashMap<Function, Long> getRSPOffset() {
-		return this.isRSP;
+	public HashMap<Function, Long> getStackPointerOffset() {
+		return this.stackPointerOffsets;
 	}
 
-	public boolean isRSP(Function func) {
-		return this.isRSP.get(func) != null;
+	public boolean hasStackPointerOffset(Function func) {
+		return this.stackPointerOffsets.get(func) != null;
 	}
 
 	public void addInCallSite(Pair<CallSiteNode, String> cs) {
@@ -605,13 +605,13 @@ public class Cell {
 				}
 			}
 
-			TreeSet<Function> sortedRspKeys = new TreeSet<>(sortedStackKeys.comparator());
-			sortedRspKeys.addAll(mergedCell.getRSPOffset().keySet());
-			for (Function key : sortedRspKeys) {
-				if (mergedCell.isRSP(key)) {
-					long offset = mergedCell.getRSPOffset(key);
-					mergedCell.setRSPOffset(key, null);
-					cell2.setRSPOffset(key, offset);
+			TreeSet<Function> sortedStackPointerKeys = new TreeSet<>(sortedStackKeys.comparator());
+			sortedStackPointerKeys.addAll(mergedCell.getStackPointerOffset().keySet());
+			for (Function key : sortedStackPointerKeys) {
+				if (mergedCell.hasStackPointerOffset(key)) {
+					long offset = mergedCell.getStackPointerOffset(key);
+					mergedCell.setStackPointerOffset(key, null);
+					cell2.setStackPointerOffset(key, offset);
 				}
 			}
 

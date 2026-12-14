@@ -523,10 +523,10 @@ public class DSNode {
 					}
 				}
 
-				if (thiscell.isRSP(f)) {
-					long offset = thiscell.getRSPOffset(f);
-					thiscell.setRSPOffset(f, null);
-					minCell.setRSPOffset(f, offset);
+				if (thiscell.hasStackPointerOffset(f)) {
+					long offset = thiscell.getStackPointerOffset(f);
+					thiscell.setStackPointerOffset(f, null);
+					minCell.setStackPointerOffset(f, offset);
 				}
 
 				TreeSet<Function> sortedFKeys = new TreeSet<>(new Comparator<Function>() {
@@ -549,13 +549,13 @@ public class DSNode {
 					}
 				}
 
-				TreeSet<Function> sortedRspKeys = new TreeSet<>(sortedFKeys.comparator());
-				sortedRspKeys.addAll(thiscell.getRSPOffset().keySet());
-				for (Function key : sortedRspKeys) {
-					if (thiscell.isRSP(key)) {
-						long offset = thiscell.getRSPOffset(key);
-						thiscell.setRSPOffset(key, null);
-						minCell.setRSPOffset(key, offset);
+				TreeSet<Function> sortedStackPointerKeys = new TreeSet<>(sortedFKeys.comparator());
+				sortedStackPointerKeys.addAll(thiscell.getStackPointerOffset().keySet());
+				for (Function key : sortedStackPointerKeys) {
+					if (thiscell.hasStackPointerOffset(key)) {
+						long offset = thiscell.getStackPointerOffset(key);
+						thiscell.setStackPointerOffset(key, null);
+						minCell.setStackPointerOffset(key, offset);
 					}
 				}
 
