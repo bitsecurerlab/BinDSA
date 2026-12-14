@@ -379,9 +379,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		Queue<PcodeBlockBasic> workList = new LinkedList<>();
 		workList.addAll(bb);
 		for (int i = 0; i < hfunction.getFunctionPrototype().getNumParams(); i++) {
-			if (hfunction.getFunctionPrototype().getParam(i).getHighVariable() == null)
-				continue;
-			Varnode key = hfunction.getFunctionPrototype().getParam(i).getHighVariable().getRepresentative();
+			HighVariable highVariable = hfunction.getFunctionPrototype().getParam(i).getHighVariable();
+			Varnode key = highVariable == null ? null : highVariable.getRepresentative();
 			localGraph.addArg(key, "ARG" + String.valueOf(i + 1));
 		}
 

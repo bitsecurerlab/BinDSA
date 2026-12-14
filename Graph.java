@@ -46,10 +46,17 @@ public class Graph {
 	}
 
 	public void addArg(Varnode v, String argno) {
+		int index = Integer.parseInt(argno.substring("ARG".length())) - 1;
+		if (index < 0)
+			throw new IllegalArgumentException("Argument index must be positive: " + argno);
+		while (args.size() <= index)
+			args.add(null);
+		if (v == null)
+			return;
 		Cell c = this.getCell(v);
 		c.getParent().setArgNo(argno);
 		c.getParent().setIsArg(true);
-		args.add(v);
+		args.set(index, v);
 	}
 
 	public HashMap<PcodeOp, ArrayList<ClangToken>> getMapping() {
@@ -479,7 +486,8 @@ public class Graph {
 		if (retCell != null) {
 			DSNode retNode = retCell.getParent();
 			int offset = retCell.getFieldOffset();
-			if (retNode != null && (retNode.getOnHeap() || retNode.getIsArg() || retNode.getMembers().size() > 1)) {
+			if (retNode != null && (retNode.getOnHeap() || retNode.getIsArg() || retNode.getMembers().size() > 1
+					|| !retCell.getPossiblePointers().isEmpty() || retNode.getConstants() != null)) {
 				Cell formalArgCell;
 				if (this != callee) {
 					DSNode copiedRetNode = retNode.deepCopy(isomorphism, this, cs, true);
