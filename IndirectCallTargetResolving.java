@@ -56,6 +56,7 @@ import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.pcode.HighFunction;
 import ghidra.program.model.pcode.HighFunctionDBUtil;
 import ghidra.program.model.pcode.HighSymbol;
+import ghidra.program.model.pcode.HighVariable;
 import ghidra.program.model.pcode.PcodeBlockBasic;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
@@ -94,6 +95,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	public HashSet<Address> indirectCallSiteAddrs = new HashSet<Address>();
 	public static String targetPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/targets.txt";
 	public static String outPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/solved_copy.jsonl";
+	public static String hPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/H.csv";
 	public static String decompiledPath = System.getProperty("user.home") + "/spec2006x86/decompiled/";
 	public static String memAccessPath = System.getProperty("user.home") + "/spec2006x86/O2_g3_out/mem_access.txt";
 	public static HashSet<Function> targetFuncSuperSet = new HashSet<Function>();
@@ -1584,6 +1586,80 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		}
 	}
 
+	private ArrayList<Cell> getSortedMemAccessCells(Address instruction) {
+		ArrayList<Cell> cells = new ArrayList<>(allMemAccessInstrMap.getOrDefault(instruction, new HashSet<Cell>()));
+		cells.sort(Comparator.nullsFirst(Comparator.comparingInt(Cell::getFieldOffset).thenComparing(Cell::toString)));
+		return cells;
+	}
+
+	private void printMemAccess() {
+		try (BufferedWriter out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(memAccessPath, true)))) {
+			for (Address instruction : new TreeSet<>(allMemAccessInstrMap.keySet())) {
+				for (Cell cell : getSortedMemAccessCells(instruction)) {
+					String location;
+					if (cell != null && cell.getParent() != null) {
+						DSNode node = cell.getParent();
+						int field = cell.getFieldOffset();
+						int offset = field - node.getMinOffset();
+						location = "Mem Access " + instruction + " -> offset" + offset + " -> "
+								+ node.getLocations();
+						if (node.isArray() && conductCollapse) {
+							ArrayList<Integer> offsets = new ArrayList<>(node.getMembers().keySet());
+							Collections.sort(offsets);
+							if (offsets.size() <= 1) {
+								location += " -> " + node.getSize();
+							} else if (node.hasStride()) {
+								location += " -> " + node.getSize() + " -> " + node.getPossibleStride();
+							} else {
+								int index = offsets.indexOf(field);
+								if (index >= 0 && index + 1 < offsets.size())
+									location += " -> " + (offsets.get(index + 1) - field);
+								else
+									location += " -> " + (node.getSize() - field);
+							}
+						}
+						if (node.getLocations().isEmpty())
+							DebugUtil.print(location);
+					} else {
+						location = "Mem Access " + instruction + " -> offset 0 -> []";
+					}
+					out.write(location);
+					out.newLine();
+				}
+			}
+		} catch (IOException e) {
+			throw new RuntimeException("Failed to write memory-access report", e);
+		}
+	}
+
+	private void printH() {
+		try (BufferedWriter out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(hPath)))) {
+			out.write("r,c,l,z");
+			out.newLine();
+			for (Address instruction : new TreeSet<>(allMemAccessInstrMap.keySet())) {
+				for (Cell cell : getSortedMemAccessCells(instruction)) {
+					if (cell == null || cell.getParent() == null)
+						continue;
+					DSNode node = cell.getParent();
+					long offset = (long) cell.getFieldOffset() - node.getMinOffset();
+					ArrayList<Pair<String, Long>> locations = new ArrayList<>(node.getLocations());
+					locations.sort(Comparator.comparing(location -> location.toString()));
+					for (Pair<String, Long> location : locations) {
+						String value = location + ", " + offset + ", ";
+						if (instruction.isConstantAddress())
+							value += "const, " + Long.toHexString(instruction.getOffset());
+						else if (instruction.isMemoryAddress())
+							value += "mem, " + Long.toHexString(instruction.getOffset());
+						out.write(value);
+						out.newLine();
+					}
+				}
+			}
+		} catch (IOException e) {
+			throw new RuntimeException("Failed to write H report", e);
+		}
+	}
+
 	public void run() throws Exception {
 		String[] scriptArgs = getScriptArgs();
 		if (scriptArgs.length > 1) {
@@ -1596,6 +1672,7 @@ public class IndirectCallTargetResolving extends GhidraScript {
 			Files.createDirectories(decompiledDir);
 			targetPath = outputDir.resolve("targets.txt").toString();
 			outPath = outputDir.resolve("solved_copy.jsonl").toString();
+			hPath = outputDir.resolve("H.csv").toString();
 			memAccessPath = outputDir.resolve("mem_access.txt").toString();
 			decompiledPath = decompiledDir.toString() + java.io.File.separator;
 			GlobalRegion.dumpPath = outputDir.resolve("globalregion.txt").toString();
@@ -1662,6 +1739,8 @@ public class IndirectCallTargetResolving extends GhidraScript {
 		} else {
 			System.out.println("Top-down analysis disabled by BINDSA_DISABLE_TOPDOWN=1");
 		}
+		printMemAccess();
+		printH();
 		printCallsiteSummary();
 	}
 
