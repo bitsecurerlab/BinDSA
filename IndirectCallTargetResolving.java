@@ -685,11 +685,16 @@ public class IndirectCallTargetResolving extends GhidraScript {
 				}
 			}
 
-			if (!targets.isEmpty()) {
+			List<Function> newlyResolvedTargets = new ArrayList<>();
+			for (Function target : targets) {
+				if (target != null && csite.addResolved(target.getEntryPoint()))
+					newlyResolvedTargets.add(target);
+			}
+			if (!newlyResolvedTargets.isEmpty()) {
 				try {
 					BufferedWriter outf = new BufferedWriter(new OutputStreamWriter(
 							new FileOutputStream(IndirectCallTargetResolving.outPath, true)));
-					outf.write(JsonUtils.getResolvedCallTargetEntry(csite, targets).toJSONString());
+					outf.write(JsonUtils.getResolvedCallTargetEntry(csite, newlyResolvedTargets).toJSONString());
 					outf.newLine();
 					outf.close();
 				} catch (Exception e) {

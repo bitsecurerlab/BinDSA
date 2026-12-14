@@ -37,8 +37,8 @@ public class CallSiteNode extends DSNode implements Comparable{
 //		}
 //	}
 
-	public void addResolved(Address b) {
-		this.resolvedAddr.add(b);
+	public boolean addResolved(Address b) {
+		return this.resolvedAddr.add(b);
 	}
 
 	public HashSet<Address> getResolvedAddr() {

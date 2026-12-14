@@ -470,10 +470,14 @@ public class Cell {
 								address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
 								if (address == null)
 									continue;
-								if (!existingTargets.contains(address)) {
+								Function fp = currProg.getFunctionManager().getFunctionAt(address);
+								if (fp == null)
+									continue;
+								if (csn.addResolved(address)) {
 									resolvedNew = true;
-									Function fp = currProg.getFunctionManager().getFunctionAt(address);
 									targets.add(fp);
+								}
+								if (!existingTargets.contains(address)) {
 									instr.addOperandReference(0, address, RefType.COMPUTED_CALL,
 											SourceType.USER_DEFINED);
 								}
@@ -530,12 +534,15 @@ public class Cell {
 								for (Address address : fps2) {
 									address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
 									if (address == null)
-									continue;
-									csn.addResolved(address);
-									if (!existingTargets.contains(address)) {
+										continue;
+									Function fp = currProg.getFunctionManager().getFunctionAt(address);
+									if (fp == null)
+										continue;
+									if (csn.addResolved(address)) {
 										resolvedNew = true;
-										Function fp = currProg.getFunctionManager().getFunctionAt(address);
 										targets.add(fp);
+									}
+									if (!existingTargets.contains(address)) {
 										instr.addOperandReference(0, address, RefType.COMPUTED_CALL,
 												SourceType.USER_DEFINED);
 									}
@@ -814,17 +821,23 @@ public class Cell {
 						List<Function> targets = new ArrayList<>();
 						if (instr != null) {
 							for (Address address : fps) {
-								csn.getGraph().resolvedNewCallSite = true;
 								address = IndirectCallTargetResolving.asMemoryAddress(currProg, address);
 								if (address == null)
 									continue;
 								Function func = currProg.getFunctionManager().getFunctionAt(address);
-								targets.add(func);
+								if (func == null)
+									continue;
+								if (csn.addResolved(address)) {
+									csn.getGraph().resolvedNewCallSite = true;
+									targets.add(func);
+								}
 								instr.addOperandReference(0, address, RefType.COMPUTED_CALL, SourceType.USER_DEFINED);
 							}
 						}
 //						DebugUtil.print("Solved " + csn.toString() + " -> " + fps.toString());
 
+						if (targets.isEmpty())
+							continue;
 						BufferedWriter out;
 						try {
 							out = new BufferedWriter(new OutputStreamWriter(
