@@ -21,6 +21,10 @@ import ghidra.program.model.symbol.SymbolTable;
 
 
 public class GlobalRegion extends Graph{
+	private static int boundedFieldOffset(long offset) {
+		return offset < Integer.MIN_VALUE || offset > Integer.MAX_VALUE
+				? IndirectCallTargetResolving.TOP_FIELD : (int) offset;
+	}
 	private HashMap<Address, Cell> regionPtrMap;
 	private HashMap<Address, Integer> regionSize;
 	private Program currentProgram;
@@ -256,10 +260,10 @@ public class GlobalRegion extends Graph{
 						if (mem != null) {
 							if (data.isArray()) {
 								memwithoffset = mem.getParent()
-										.getOrCreateCell(mem.getFieldOffset() + i % datatypesize);
+									.getOrCreateCell(boundedFieldOffset((long) mem.getFieldOffset() + i % datatypesize));
 								
 							} else
-								memwithoffset = mem.getParent().getOrCreateCell(mem.getFieldOffset() + i);
+				memwithoffset = mem.getParent().getOrCreateCell(boundedFieldOffset((long) mem.getFieldOffset() + i));
 							out = memwithoffset.getOutEdges();
 						}
 						if (out == null) {
@@ -278,10 +282,10 @@ public class GlobalRegion extends Graph{
 						if (mem != null) {
 							if (data.isArray()) {								
 								memwithoffset = mem.getParent()
-										.getOrCreateCell(mem.getFieldOffset() + i % datatypesize);
+									.getOrCreateCell(boundedFieldOffset((long) mem.getFieldOffset() + i % datatypesize));
 
 							} else
-								memwithoffset = mem.getParent().getOrCreateCell(mem.getFieldOffset() + i);
+				memwithoffset = mem.getParent().getOrCreateCell(boundedFieldOffset((long) mem.getFieldOffset() + i));
 							out = memwithoffset.getOutEdges();
 						}
 

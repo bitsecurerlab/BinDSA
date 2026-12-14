@@ -287,10 +287,10 @@ public class DSNode {
 	}
 
 	public void extend(int offset) {
-		int sizenew = offset + 4 - minkey;
+		long sizenew = (long) offset + 4L - (long) minkey;
 		if (this.size > sizenew)
 			return;
-		this.size = sizenew;
+		this.size = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, sizenew));
 	}
 
 	public Cell get(int offset) {
@@ -336,11 +336,16 @@ public class DSNode {
 	public void insertMember(int offset, Cell subStruct) {
 		this.members.put(offset, subStruct);
 		if (offset < minkey) {
-			int distance = minkey - offset;
+			long distance = (long) minkey - (long) offset;
 			minkey = offset;
 			for (Pair<String, Long> location : this.locations) {
 				long o = location.getV();
-				location.setV(o - distance);
+				try {
+					location.setV(Math.subtractExact(o, distance));
+				} catch (ArithmeticException overflow) {
+					// Keep an unrepresentable location out of the address model.
+					location.setV(Long.MAX_VALUE);
+				}
 			}
 		}
 	}

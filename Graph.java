@@ -163,6 +163,22 @@ public class Graph {
 			return IndirectCallTargetResolving.TOP_FIELD;
 		return (int) offset;
 	}
+
+	private int fieldOffsetAdd(long left, long right) {
+		try {
+			return fieldOffset(Math.addExact(left, right));
+		} catch (ArithmeticException overflow) {
+			return IndirectCallTargetResolving.TOP_FIELD;
+		}
+	}
+
+	private int fieldOffsetAddModulo(long left, long right, long modulus) {
+		try {
+			return fieldOffset(IndirectCallTargetResolving.mod(Math.addExact(left, right), modulus));
+		} catch (ArithmeticException overflow) {
+			return IndirectCallTargetResolving.TOP_FIELD;
+		}
+	}
 	
 
 	public Cell getCell(Varnode var) {
@@ -227,9 +243,9 @@ public class Graph {
 					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(0));
 				} else if (baseNode.isArray() && baseNode.getPossibleStride() != null)
 					Ev.put((VarnodeAST) var,
-							baseNode.getOrCreateCell(fieldOffset(IndirectCallTargetResolving.mod(offset + baseField, (long) baseNode.getPossibleStride()))));
+					baseNode.getOrCreateCell(fieldOffsetAddModulo(offset, baseField, (long) baseNode.getPossibleStride())));
 				else
-					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffset(offset + baseField)));
+					Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffsetAdd(offset, baseField)));
 
 			} else if (varBase.getAddress().isMemoryAddress() && globalRegion.findPtr(varBase.getAddress()) != null) {
 				baseCell = globalRegion.getGlobalMem(varBase.getAddress());
@@ -241,9 +257,9 @@ public class Graph {
 						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(0));
 					} else if (baseNode.isArray() && baseNode.getPossibleStride() != null)
 						Ev.put((VarnodeAST) var,
-								baseNode.getOrCreateCell(fieldOffset(IndirectCallTargetResolving.mod(offset + baseField, (long) baseNode.getPossibleStride()))));
+						baseNode.getOrCreateCell(fieldOffsetAddModulo(offset, baseField, (long) baseNode.getPossibleStride())));
 					else
-						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffset(offset + baseField)));
+						Ev.put((VarnodeAST) var, baseNode.getOrCreateCell(fieldOffsetAdd(offset, baseField)));
 				} else {
 					// Orphaned cell: findPtr matched an entry in regionPtrMap,
 					// but getGlobalMem returned a Cell whose parent DSNode was
@@ -496,7 +512,8 @@ public class Graph {
 				continue;
 			if (actualArgCell.hasStackPointerOffset(this.f)) {
 				long stackoffset = actualArgCell.getStackPointerOffset(this.f);
-				int objsize = formalArgCell.getParent().getSize() - formalArgCell.getParent().getMinOffset();
+				long objectSize = (long) formalArgCell.getParent().getSize() - formalArgCell.getParent().getMinOffset();
+				int objsize = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, objectSize));
 				this.mergeStackObj(actualArgCell, stackoffset, objsize);
 			}
 			if ((cs.getLoc().toString().contains("114b0") || cs.getLoc().toString().contains("114ca")) && key.equals("CALLEEARG1")) {
@@ -708,10 +725,23 @@ public class Graph {
 		int originCellOffset = actualArgCell.getFieldOffset();
 		int existSize = curObjPtr.getSize(); // we don't merge if it's been merged before
 		for (long i : keyset) {
-			if (i > existSize - originCellOffset + stackoffset && i < stackoffset + objsize) {
-				Cell newCell = curObjPtr.getOrCreateCell(fieldOffset(i - stackoffset + originCellOffset));
+			long priorEnd = (long) existSize - originCellOffset + stackoffset;
+			long objectEnd;
+			try {
+				objectEnd = Math.addExact(stackoffset, (long) objsize);
+			} catch (ArithmeticException overflow) {
+				objectEnd = Long.MAX_VALUE;
+			}
+			if (i > priorEnd && i < objectEnd) {
+				long relative;
+				try {
+					relative = Math.addExact(Math.subtractExact(i, stackoffset), (long) originCellOffset);
+				} catch (ArithmeticException overflow) {
+					relative = Long.MAX_VALUE;
+				}
+				Cell newCell = curObjPtr.getOrCreateCell(fieldOffset(relative));
 				newCell.addOutEdges(stackObj.get(i));
-//				stackObj.remove(i);
+				// stackObj.remove(i);
 			}
 		}
 		this.addStackObjPtr(stackoffset, curObjPtr);

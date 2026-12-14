@@ -349,14 +349,18 @@ public class Cell {
 			return this;
 		visitedDSNode.add(parent1);
 
-		int locOff = field1 - field2 + parent2.getMinOffset() - parent1.getMinOffset();
+		long locOff = (long) field1 - field2 + parent2.getMinOffset() - parent1.getMinOffset();
 		if (locOff == 0) {
 			parent2.addAllLocations(parent1.getLocations());
 			parent1.getLocations().clear();
 		} else {
 			for (Pair<String, Long> location : parent1.getLocations()) {
 				Long v = location.getV();
-				location.setV(v + locOff);
+				try {
+					location.setV(Math.addExact(v, locOff));
+				} catch (ArithmeticException overflow) {
+					location.setV(Long.MAX_VALUE);
+				}
 				parent2.addLocations(location);
 			}
 			parent1.getLocations().clear();
@@ -374,7 +378,10 @@ public class Cell {
 		Program currProg = g.getCurrentProgram();
 		for (int field : keyset) {
 			Cell mergedCell = parent1.get(field);
-			Cell cell2 = parent2.getOrCreateCell(field + field2 - field1);
+			long mappedField = (long) field + field2 - field1;
+			int safeMappedField = mappedField < Integer.MIN_VALUE || mappedField > Integer.MAX_VALUE
+					? IndirectCallTargetResolving.TOP_FIELD : (int) mappedField;
+			Cell cell2 = parent2.getOrCreateCell(safeMappedField);
 			if (mergedCell.isTainted())
 				cell2.setTainted(true);
 			if (cell2 == null || mergedCell == null)
