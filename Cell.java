@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.TreeSet;
 
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressOutOfBoundsException;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
@@ -670,41 +671,71 @@ public class Cell {
 		return this.getParent().getGraph();
 	}
 
+	private Address getConstantAddress() {
+		Long constant = this.getParent().getConstants();
+		if (constant == null || constant == IndirectCallTargetResolving.TOP){
+			return null;
+		}
+		try {
+			return this.getParent().getLoc().getNewAddress(constant);
+		} catch (AddressOutOfBoundsException e) {
+			return null;
+		}
+	}
+
 	public void addOutEdges(Cell dst) {
-		if (dst == null || this.parent == null)
+		if (dst == null || this.parent == null) {
 			return;
+		}
 		if (this.getParent().getIsConstant() && this.getParent().getConstants() != null) {
-			Address newGlobalAddr = this.getParent().getLoc().getNewAddress(this.getParent().getConstants());
-			this.addPointersWithLoading(newGlobalAddr);
-		} else if (this.getParent().getIsConstant())
+			Address newGlobalAddr = this.getConstantAddress();
+			if (newGlobalAddr != null) {
+				this.addPointersWithLoading(newGlobalAddr);
+			} else {
+				this.getParent().setCharPointer(true);
+			}
+		} else if (this.getParent().getIsConstant()) {
 			this.getParent().setCharPointer(true);
+		}
 		this.getParent().setIsConstant(false);
-		if (outEdge == dst)
+		if (outEdge == dst) {
 			return;
-		if (dst.getParent() == this.getParent())
+		}
+		if (dst.getParent() == this.getParent()) {
 			return;
+		}
 		this.getGraph().changed = true;
 		dst.addInEdges(this);
-		if (this.getParent().getOnHeap() && dst.getParent() != null)
+		if (this.getParent().getOnHeap() && dst.getParent() != null) {
 			dst.getParent().setOnHeap(true);
-		if (this.getParent().getIsArg() && dst.getParent() != null)
+		}
+		if (this.getParent().getIsArg() && dst.getParent() != null) {
 			dst.getParent().setIsArg(true);
-		if (outEdge == null || outEdge.getParent() == null)
+		}
+		if (outEdge == null || outEdge.getParent() == null) {
 			outEdge = dst;
-		else
+		} else {
 			outEdge.merge(dst);
+		}
 	}
 
 	public void setOutEdges(Cell dst) {
-		if (dst == null || dst.getParent() == null || this.parent == null)
+		if (dst == null || dst.getParent() == null || this.parent == null) {
 			return;
-		if (dst.getParent() == this.getParent())
+		}
+		if (dst.getParent() == this.getParent()) {
 			return;
+		}
 		if (this.getParent().getIsConstant() && this.getParent().getConstants() != null) {
-			Address newGlobalAddr = this.getParent().getLoc().getNewAddress(this.getParent().getConstants());
-			this.addPointersWithLoading(newGlobalAddr);
-		} else if (this.getParent().getIsConstant())
+			Address newGlobalAddr = this.getConstantAddress();
+			if (newGlobalAddr != null) {
+				this.addPointersWithLoading(newGlobalAddr);
+			} else {
+				this.getParent().setCharPointer(true);
+			}
+		} else if (this.getParent().getIsConstant()) {
 			this.getParent().setCharPointer(true);
+		}
 		this.getParent().setIsConstant(false);
 
 		// it is possible that a pointer is stored into a global variable when merging

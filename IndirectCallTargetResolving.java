@@ -111,9 +111,22 @@ public class IndirectCallTargetResolving extends GhidraScript {
 	public static Address asMemoryAddress(Program program, Address address) {
 		if (address == null)
 			return null;
-		if (address.isMemoryAddress() || address.isExternalAddress())
-			return address;
-		return toDefaultAddress(program, address.getOffset());
+		Address memAddr = address;
+		if (!memAddr.isMemoryAddress() && !memAddr.isExternalAddress())
+			memAddr = toDefaultAddress(program, memAddr.getOffset());
+		if (memAddr == null || memAddr.isExternalAddress())
+			return memAddr;
+
+		// AArch32 function pointers use bit 0 to mark Thumb state. Ghidra stores
+		// the function entry at the corresponding even address, so normalize the
+		// tagged pointer only when that even address is a known function entry.
+		if ("ARM".equalsIgnoreCase(program.getLanguage().getProcessor().toString())
+				&& (memAddr.getOffset() & 1L) != 0) {
+			Address thumbEntry = memAddr.getAddressSpace().getAddress(memAddr.getOffset() & ~1L);
+			if (program.getFunctionManager().getFunctionAt(thumbEntry) != null)
+				return thumbEntry;
+		}
+		return memAddr;
 	}
 
 	public JSONArray nodes = new JSONArray();

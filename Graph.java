@@ -325,8 +325,11 @@ public class Graph {
 				// the constant could be a pointer
 				try {
 					Address memAddr = IndirectCallTargetResolving.toDefaultAddress(this.getCurrentProgram(), var.getOffset());
-					Function fp = this.getCurrentProgram().getFunctionManager().getFunctionAt(memAddr);
-					if (fp != null || globalRegion.findPtr(memAddr) != null)
+					Address functionAddr = IndirectCallTargetResolving.asMemoryAddress(this.getCurrentProgram(), memAddr);
+					Function fp = this.getCurrentProgram().getFunctionManager().getFunctionAt(functionAddr);
+					if (fp != null)
+						newCell.addPointersWithLoading(fp.getEntryPoint());
+					else if (globalRegion.findPtr(memAddr) != null)
 						newCell.addPointersWithLoading(memAddr);
 					else
 						dsNode.addConstants(var.getOffset());
